@@ -134,26 +134,17 @@ export class Server {
 
     // App password auth (form-based login)
     this.app.addHook('onRequest', async (request, reply) => {
-      // Skip auth for auth endpoints, HDHR, streams, static assets
       const url = (request.url.split('?')[0] ?? '') as string;
-      if (
-        url.startsWith('/api/auth/') ||
-        url === '/api/system/health' ||
-        url.startsWith('/api/events') ||
-        url.startsWith('/hdhr') ||
-        url.startsWith('/stream') ||
-        url.startsWith('/iptv') ||
-        url.startsWith('/images') ||
-        url.startsWith('/cache') ||
-        url === '/favicon.ico' ||
-        url === '/favicon.svg' ||
-        url === '/openapi.json' ||
-        url === '/openapi.yaml' ||
-        url.startsWith('/web') ||
-        url === '/'
-      ) {
-        return;
+
+      // Only protect the web UI (and the root redirect to /web)
+      const isWebRoute = url === '/' || url.startsWith('/web');
+      if (!isWebRoute) {
+        return; // Allow all API, feeds, HDHR, streams, etc.
       }
+
+      // Skip auth for auth endpoints within /web? No - /web is the UI.
+      // But allow the login page assets and auth API
+      // (auth API is under /api/auth/, already allowed above)
 
       // Check if app password is set
       try {
@@ -161,16 +152,32 @@ export class Server {
         const hash = (settings as any).appAuth?.passwordHash ?? '';
         if (!hash) return; // No password set, allow
 
-        // Check session token
+        // For the web UI, check session token via cookie or query param
+        // Since the web UI is a SPA, we need to allow the initial page load
+        // and let the client-side auth check handle the redirect.
+        // The API calls from the web UI will include the Bearer token.
+        // But the initial HTML page load doesn't have a token.
+        // So we allow the initial page load and let client-side handle it.
+        // Only block API requests from the web UI? No - API is open.
+
+        // Actually, since API is open, the web UI can make API calls without auth.
+        // The password only protects the web UI pages themselves.
+        // So we just need to check if the request is for an HTML page (not an asset).
+        // Assets (.js, .css, .png, etc.) should be allowed without auth.
+        const isAsset = /\\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|map|json|html)$/i.test(url);
+        if (isAsset) return; // Allow static assets
+
+        // For HTML page requests (SPA routes), check auth
         const authHeader = request.headers.authorization;
-        const token = authHeader?.replace(/^Bearer\s+/i, '') ?? '';
-        if (!validateSession(token)) {
-          const origin = request.headers.origin;
-          if (origin) {
-            reply.header('Access-Control-Allow-Origin', origin);
-            reply.header('Access-Control-Allow-Credentials', 'true');
-          }
-          return reply.status(401).send({ error: 'Authentication required' });
+        const token = authHeader?.replace(/^Bearer\\s+/i, '') ?? '';
+        // Also check for token in query params (for initial page load)
+        const queryToken = (request.query as any)?.token;
+        const effectiveToken = token || queryToken || '';
+
+        if (!validateSession(effectiveToken)) {
+          // Redirect to login page instead of 401
+          const loginUrl = '/web/login';
+          return reply.redirect(loginUrl);
         }
       } catch {
         // If settings not available yet, allow

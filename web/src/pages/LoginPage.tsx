@@ -1,5 +1,5 @@
 import { Box, Button, Paper, Stack, TextField, Typography, Alert } from '@mui/material';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useLogin, useAuthStatus } from '@/hooks/useAuth';
 
@@ -9,16 +9,15 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const loginMutation = useLogin();
   const { data: status } = useAuthStatus();
+  const shouldRedirect = !!status && (!status.authRequired || status.authenticated);
 
-  // If auth is not required, redirect to home
-  if (status && !status.authRequired) {
-    void navigate({ to: '/' });
-    return null;
-  }
+  useEffect(() => {
+    if (shouldRedirect) {
+      void navigate({ to: '/' });
+    }
+  }, [navigate, shouldRedirect]);
 
-  // If already authenticated, redirect to home
-  if (status?.authenticated) {
-    void navigate({ to: '/' });
+  if (shouldRedirect) {
     return null;
   }
 

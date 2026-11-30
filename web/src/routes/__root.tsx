@@ -3,7 +3,7 @@ import { TanStackRouterDevtools } from '@/dev/TanStackRouterDevtools';
 import { ErrorPage } from '@/pages/ErrorPage';
 import type { RouterContext } from '@/types/RouterContext';
 import { Trans } from '@lingui/react/macro';
-import { createRootRouteWithContext, redirect } from '@tanstack/react-router';
+import { createRootRouteWithContext, redirect, isRedirect } from '@tanstack/react-router';
 import { zodValidator } from '@tanstack/zod-adapter';
 import { isNonEmptyString, search as tunarrSearch } from '@tunarr/shared/util';
 import { isEmpty } from 'lodash-es';
@@ -42,7 +42,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       }
     } catch (e) {
       // Re-throw redirect errors
-      if (e && typeof e === 'object' && 'isRedirect' in e) {
+      if (isRedirect(e)) {
         throw e;
       }
       // Otherwise ignore (server might not be ready)

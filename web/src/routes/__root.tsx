@@ -41,9 +41,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         }
       }
     } catch (e) {
-      // If the error is our auth redirect, throw redirect
-      if (e instanceof Error && e.message === 'AUTH_REQUIRED') {
-        throw redirect({ to: '/login' });
+      // Re-throw redirect errors
+      if (e && typeof e === 'object' && 'isRedirect' in e) {
+        throw e;
       }
       // Otherwise ignore (server might not be ready)
     }

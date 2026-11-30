@@ -88,6 +88,7 @@ function score(black: TimeRange[], silence: TimeRange[], windows: TimeRange[], t
     for (let i = 0; i < silence.length; i++) {
       if (usedSilence.has(i)) continue;
       const quiet = silence[i];
+      if (!quiet) continue;
       if (!timeRangeOverlaps(dark, quiet, PairSlackSeconds)) continue;
       const overlap = timeRangeOverlapSeconds(dark, quiet);
       if (overlap > bestOverlap) { bestOverlap = overlap; pair = quiet; pairIndex = i; }
@@ -97,7 +98,9 @@ function score(black: TimeRange[], silence: TimeRange[], windows: TimeRange[], t
   }
   for (let i = 0; i < silence.length; i++) {
     if (usedSilence.has(i)) continue;
-    candidates.push(makeCandidate(null, silence[i], 0, windows, threshold));
+    const quiet = silence[i];
+    if (!quiet) continue;
+    candidates.push(makeCandidate(null, quiet, 0, windows, threshold));
   }
   return candidates;
 }

@@ -16,7 +16,7 @@ async function geocode(query: string): Promise<{ name: string; latitude: number;
   const q = query.trim();
   const coord = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
   if (coord) {
-    return { name: q, latitude: parseFloat(coord[1]), longitude: parseFloat(coord[2]) };
+    return { name: q, latitude: parseFloat(coord[1]!), longitude: parseFloat(coord[2]!) };
   }
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`;
   const res = await fetch(url, { signal: AbortSignal.timeout(15000) });

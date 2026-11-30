@@ -1,9 +1,11 @@
 import type { router } from '@/router.ts';
 import { t } from '@lingui/core/macro';
 import {
+  Cloud,
   Computer,
   Delete,
   Home,
+  Newspaper,
   Preview,
   Psychology,
   Settings,
@@ -12,6 +14,7 @@ import {
   Theaters,
   Tv,
   VideoLibrary,
+  Widgets,
 } from '@mui/icons-material';
 import type { BadgeProps } from '@mui/material';
 import { useRouterState } from '@tanstack/react-router';
@@ -63,6 +66,13 @@ export const useNavItems = () => {
         name: t`Channels`,
         path: '/channels',
         icon: <SettingsRemote />,
+        children: [
+          {
+            name: t`Presets`,
+            path: '/channels/presets' as NavItem['path'],
+            icon: <Widgets />,
+          },
+        ],
       },
       // { name: 'Watch', path: '/watch', hidden: true, icon: <LiveTv /> },
       {
@@ -96,6 +106,16 @@ export const useNavItems = () => {
         name: t`Sources`,
         path: '/media_sources',
         icon: <StorageIcon />,
+      },
+      {
+        name: t`Weather`,
+        path: '/weather' as NavItem['path'],
+        icon: <Cloud />,
+      },
+      {
+        name: t`News`,
+        path: '/news' as NavItem['path'],
+        icon: <Newspaper />,
       },
       {
         name: t`System`,

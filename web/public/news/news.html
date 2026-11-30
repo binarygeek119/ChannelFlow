@@ -1,0 +1,154 @@
+<div class="panel">
+          <div class="panel-head">
+            <h2>News</h2>
+          </div>
+          <p class="hint">
+            The FlowWire newscast: ChannelFlow fetches the RSS feeds below, scrolls headlines, and can read them
+            with TTS. Pick the header, how many articles and how often to refresh, the TTS voice, the
+            anchor intro/outro, and which feeds to pull. Refresh the headlines to preview.
+          </p>
+          <form id="news-form" class="ms-form" autocomplete="off">
+            <div class="field">
+              <label class="field-label" for="news-header">Header text</label>
+              <input id="news-header" type="text" placeholder="FlowWire News">
+            </div>
+            <div class="field">
+              <label class="field-label" for="news-count">Article count</label>
+              <input id="news-count" type="number" min="1" max="30" step="1" value="8">
+            </div>
+            <div class="field">
+              <label class="field-label" for="news-refresh">Refresh interval (minutes)</label>
+              <input id="news-refresh" type="number" min="2" max="120" step="1" value="10">
+            </div>
+            <div class="field">
+              <label class="field-label" for="news-voice">TTS voice / language</label>
+              <select id="news-voice"></select>
+              <p class="field-note">
+                The Google TTS voice, used when the voice engine below is Google TTS (or as the AI
+                provider's fallback).
+              </p>
+            </div>
+            <div class="field">
+              <span class="field-label">Voice engine</span>
+              <label class="news-toggle" for="news-tts-ai">
+                <span class="news-toggle-text">Which voice reads the show</span>
+                <span class="news-engine">
+                  <span class="news-engine-option" data-engine="google">Google TTS</span>
+                  <span class="switch"><input id="news-tts-ai" type="checkbox" checked><span class="track"></span><span class="thumb"></span></span>
+                  <span class="news-engine-option" data-engine="ai">AI TTS</span>
+                </span>
+              </label>
+              <p class="field-note">
+                AI TTS reads the show with the AI page's TTS provider (falling back to Google if it
+                fails); Google TTS always uses the language above.
+              </p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="news-intro">Anchor intro</label>
+              <textarea id="news-intro" rows="2" placeholder="I'm Catherine Wolfe, And you're watching FlowWire News At @@@@"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="news-outro">Anchor outro</label>
+              <textarea id="news-outro" rows="2" placeholder="I'm Catherine Wolfe, This was FlowWire News At @@@@"></textarea>
+            </div>
+            <div class="field">
+              <span class="field-label">Build time in the script</span>
+              <p class="field-note">
+                Put <code>@@</code> in the intro or outro and the anchor says just the hour the video
+                was built (for example <code>8 A M</code>); put <code>@@@@</code> for the full time
+                (for example <code>3 14 P M</code>). Leave both boxes empty to use the FlowWire lines above.
+              </p>
+              <label class="news-toggle" for="news-24h">
+                <span class="news-toggle-text">Use 24-hour time (<code>15 14</code>) instead of 12-hour (<code>3 14 P M</code>)</span>
+                <span class="switch"><input id="news-24h" type="checkbox"><span class="track"></span><span class="thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">Announce and read</span>
+              <label class="news-toggle" for="news-tts">
+                <span class="news-toggle-text">Enable TTS</span>
+                <span class="switch"><input id="news-tts" type="checkbox" checked><span class="track"></span><span class="thumb"></span></span>
+              </label>
+              <label class="news-toggle" for="news-ai-rewrite">
+                <span class="news-toggle-text">AI rewrite as one news show</span>
+                <span class="switch"><input id="news-ai-rewrite" type="checkbox"><span class="track"></span><span class="thumb"></span></span>
+              </label>
+              <p class="field-note">
+                Rewrite the fetched articles into one flowing broadcast with the AI chat provider
+                from the AI page. Needs a chat provider set up there.
+              </p>
+              <label class="news-toggle" for="news-headlines-only">
+                <span class="news-toggle-text">Read headlines only</span>
+                <span class="switch"><input id="news-headlines-only" type="checkbox"><span class="track"></span><span class="thumb"></span></span>
+              </label>
+              <label class="news-toggle" for="news-no-music">
+                <span class="news-toggle-text">Play no music at all</span>
+                <span class="switch"><input id="news-no-music" type="checkbox"><span class="track"></span><span class="thumb"></span></span>
+              </label>
+              <label class="news-toggle" for="news-show-header">
+                <span class="news-toggle-text">Show header on screen</span>
+                <span class="switch"><input id="news-show-header" type="checkbox" checked><span class="track"></span><span class="thumb"></span></span>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label">News video</span>
+              <label class="news-toggle" for="news-bulletin-enabled">
+                <span class="news-toggle-text">Create and keep a news video on a schedule</span>
+                <span class="switch"><input id="news-bulletin-enabled" type="checkbox" checked><span class="track"></span><span class="thumb"></span></span>
+              </label>
+              <label class="field-label" for="news-bulletin-times">Build times (hours, 24h clock)</label>
+              <input id="news-bulletin-times" type="text" placeholder="6,10,14,18,20,22">
+              <label class="field-label" for="news-min-new">Minimum new stories</label>
+              <input id="news-min-new" type="number" min="1" max="30" step="1" value="1">
+              <div class="actions">
+                <button type="button" class="ghost" id="news-bulletin-build">Build now</button>
+              </div>
+              <span class="field-note" id="news-bulletin-status"></span>
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <span class="field-label">RSS feeds</span>
+              <div class="field-note">One URL per line; disable a feed by removing the <code>#</code>? — simpler: keep them all enabled here.</div>
+              <textarea id="news-feeds" rows="4" placeholder="https://example.com/rss&#10;https://other.example/feed"></textarea>
+            </div>
+            <div class="ms-form-actions">
+              <button type="button" class="ghost" id="news-preview">Refresh headlines</button>
+              <button type="submit" class="primary" id="news-save">Save news settings</button>
+            </div>
+            <p class="field-note" id="news-result"></p>
+          </form>
+          <div class="ms-list" id="news-preview-list" hidden></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Anchor</h3>
+          </div>
+          <p class="hint">
+            The newscast's face — Catherine Wolfe — shown with the news video. Carried over
+            from v1.0.0's FlowWire_News media.
+          </p>
+          <div class="news-anchor-wrap">
+            <img class="news-anchor" src="/plugin/com.channelflow.news/web/media/Catherine_Wolfe.jpg" alt="Catherine Wolfe, FlowWire News anchor" loading="lazy">
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Newscast audio</h3>
+          </div>
+          <p class="hint">
+            The intro and outro played with the newscast — carried over from v1.0.0's
+            audio/FlowWire_News.
+          </p>
+          <div class="news-audio">
+            <figure>
+              <figcaption>FlowWire — intro</figcaption>
+              <audio controls preload="none" src="/plugin/com.channelflow.news/web/audio/FlowWire_News/FlowWire-intro.mp3"></audio>
+            </figure>
+            <figure>
+              <figcaption>FlowWire — outro</figcaption>
+              <audio controls preload="none" src="/plugin/com.channelflow.news/web/audio/FlowWire_News/FlowWire-outro.mp3"></audio>
+            </figure>
+          </div>
+        </div>
+      </section>

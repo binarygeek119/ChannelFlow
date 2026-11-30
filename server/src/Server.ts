@@ -41,6 +41,7 @@ import { z } from 'zod/v4';
 import { HdhrApiRouter } from './api/hdhrApi.js';
 import { apiRouter } from './api/index.js';
 import { streamApi } from './api/streamApi.js';
+import { nextIptvApi } from './api/nextApi.js';
 import { videoApiRouter } from './api/videoApi.js';
 import { createTunarrBasicAuthHook } from './util/basicAuth.js';
 import { defaultHlsOptions } from './ffmpeg/builder/constants.ts';
@@ -436,6 +437,7 @@ export class Server {
       })
       .register(videoApiRouter)
       .register(streamApi)
+      .register(nextIptvApi)
       // Serve the webapp
       .register(
         async (f) => {

@@ -22,6 +22,7 @@ import { PassThrough } from 'node:stream';
 import { format } from 'node:util';
 import { match } from 'ts-pattern';
 import { v4 } from 'uuid';
+import { isNextEnabled } from '@/services/NextTranscodingService.js';
 import z from 'zod/v4';
 import { container } from '../container.ts';
 
@@ -146,6 +147,14 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
 
       const mode = req.query.streamMode ?? channel.streamMode;
       const token = req.query.token ?? v4();
+
+      const sysSettings = req.serverCtx.settings.systemSettings();
+      const next = sysSettings.nextTranscoding;
+      if (next?.enabled !== false) {
+        return res.redirect(
+          `/stream/channels/${channel.uuid}.m3u8?${new URLSearchParams({ mode: 'hls' }).toString()}`,
+        );
+      }
 
       const sessionResult =
         await req.serverCtx.sessionManager.getOrCreateConcatSession(
@@ -429,6 +438,44 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           return res.status(404).send('Channel not found.');
         }
         mode = channel.streamMode;
+      }
+
+      // ErsatzTV-next is the default rendering pipeline.
+      const sysSettings = req.serverCtx.settings.systemSettings();
+      const next = sysSettings.nextTranscoding;
+      if (next?.enabled !== false) {
+        if (!isNextEnabled(next)) {
+          return res
+            .status(503)
+            .send('Next transcoding is enabled but not configured (baseUrl/resolverBaseUrl/resolverToken required).');
+        }
+        channel ??= await req.serverCtx.channelDB.getChannel(channelId);
+        if (isNil(channel)) {
+          return res.status(404).send('Channel not found.');
+        }
+        const base = next!.baseUrl!.replace(/\/+$/, '');
+        const num = Number.isInteger(channel.number)
+          ? String(channel.number)
+          : String(channel.number);
+        try {
+          const upstream = await fetch(
+            `${base}/channel/${encodeURIComponent(num)}.m3u8`,
+          );
+          if (!upstream.ok) {
+            return res.status(502).send('Next channel playlist unavailable');
+          }
+          let body = await upstream.text();
+          const origin = `${req.protocol}://${req.host}`;
+          body = body.replace(
+            /https?:\/\/[^/"'\s]*\/session\//g,
+            `${origin}/iptv/next/session/`,
+          );
+          body = body.replace(/\/session\//g, `${origin}/iptv/next/session/`);
+          return res.type('application/vnd.apple.mpegurl').send(body);
+        } catch (e) {
+          logger.error(e, 'Next HLS proxy failed');
+          return res.status(502).send('Next HLS proxy failed');
+        }
       }
 
       let sessionResult: Result<FastifyReply>;

@@ -65,10 +65,288 @@ export const DefaultServerSettings = {
   },
 } satisfies ServerSettings;
 
+export const QuickPinSettingsSchema = z.object({
+  pinServerUrl: z
+    .string()
+    .default('https://channelflow.duckdns.org')
+    .describe('Quick Pin relay server origin'),
+  localUrl: z.string().default('').describe('Local base URL for Live TV URLs'),
+  publicUrl: z
+    .string()
+    .default('')
+    .describe('Public base URL for Live TV URLs'),
+});
+
+export type QuickPinSettings = z.infer<typeof QuickPinSettingsSchema>;
+
+export const DefaultQuickPinSettings = {
+  pinServerUrl: 'https://channelflow.duckdns.org',
+  localUrl: '',
+  publicUrl: '',
+} satisfies QuickPinSettings;
+
+export const WeatherSettingsSchema = z.object({
+  weatherstarVariant: z.enum(['ws4kp', 'ws3kp']).default('ws4kp'),
+  source: z.enum(['auto', 'us', 'world']).default('auto'),
+  defaultLocation: z.string().default(''),
+  units: z.enum(['us', 'si']).default('us'),
+  autoWide169: z.boolean().default(true),
+  screens: z
+    .array(z.string())
+    .default([
+      'hazards',
+      'current',
+      'latest_observations',
+      'hourly',
+      'hourly_graph',
+      'travel',
+      'regional',
+      'local',
+      'extended',
+      'almanac',
+      'spc_outlook',
+      'radar',
+    ]),
+  guideEnabled: z.boolean().default(true),
+  guideBuildTime: z.string().default('00:05'),
+});
+
+export type WeatherSettings = z.infer<typeof WeatherSettingsSchema>;
+
+export const DefaultWeatherSettings = {
+  weatherstarVariant: 'ws4kp',
+  source: 'auto',
+  defaultLocation: '',
+  units: 'us',
+  autoWide169: true,
+  screens: [
+    'hazards',
+    'current',
+    'latest_observations',
+    'hourly',
+    'hourly_graph',
+    'travel',
+    'regional',
+    'local',
+    'extended',
+    'almanac',
+    'spc_outlook',
+    'radar',
+  ],
+  guideEnabled: true,
+  guideBuildTime: '00:05',
+} satisfies WeatherSettings;
+
+export const NewsFeedSchema = z.object({
+  url: z.string(),
+  enabled: z.boolean().default(true),
+});
+
+export const NewsSettingsSchema = z.object({
+  header: z.string().default('FlowWire News'),
+  feeds: z.array(NewsFeedSchema).default([
+    { url: 'https://feeds.bbci.co.uk/news/rss.xml', enabled: true },
+    { url: 'https://feeds.npr.org/1001/rss.xml', enabled: true },
+    { url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', enabled: true },
+  ]),
+  refreshMinutes: z.number().int().min(1).default(10),
+  articleCount: z.number().int().min(1).default(8),
+  ttsVoice: z.string().default('en-US'),
+  ttsEngine: z.enum(['ai', 'google']).default('ai'),
+  anchorIntro: z.string().default(''),
+  anchorOutro: z.string().default(''),
+  use24Hour: z.boolean().default(false),
+  ttsEnabled: z.boolean().default(true),
+  aiRewrite: z.boolean().default(false),
+  showHeader: z.boolean().default(true),
+  headlinesOnly: z.boolean().default(false),
+  noMusic: z.boolean().default(false),
+  bulletinEnabled: z.boolean().default(true),
+  minimumNewStories: z.number().int().min(1).default(1),
+  bulletinTimes: z.string().default('6,10,14,18,20,22'),
+  bulletinMarks: z.array(z.string()).default([]),
+});
+
+export type NewsSettings = z.infer<typeof NewsSettingsSchema>;
+
+export const DefaultNewsSettings = {
+  header: 'FlowWire News',
+  feeds: [
+    { url: 'https://feeds.bbci.co.uk/news/rss.xml', enabled: true },
+    { url: 'https://feeds.npr.org/1001/rss.xml', enabled: true },
+    { url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', enabled: true },
+  ],
+  refreshMinutes: 10,
+  articleCount: 8,
+  ttsVoice: 'en-US',
+  ttsEngine: 'ai',
+  anchorIntro: '',
+  anchorOutro: '',
+  use24Hour: false,
+  ttsEnabled: true,
+  aiRewrite: false,
+  showHeader: true,
+  headlinesOnly: false,
+  noMusic: false,
+  bulletinEnabled: true,
+  minimumNewStories: 1,
+  bulletinTimes: '6,10,14,18,20,22',
+  bulletinMarks: [],
+} satisfies NewsSettings;
+
+export const AiProviderSettingsSchema = z.object({
+  id: z.string(),
+  name: z.string().default(''),
+  baseUrl: z.string().default('https://api.openai.com/v1'),
+  apiKey: z.string().default(''),
+  model: z.string().default('gpt-4o-mini'),
+  visionModel: z.string().nullish(),
+  ttsModel: z.string().nullish(),
+  ttsVoice: z.string().nullish(),
+  temperature: z.number().default(0.7),
+  enabled: z.boolean().default(true),
+  priority: z.number().int().default(0),
+  ollama: z.boolean().default(false),
+});
+
+export type AiProviderSettings = z.infer<typeof AiProviderSettingsSchema>;
+
+export const AiSettingsSchema = z.object({
+  providers: z.array(AiProviderSettingsSchema).default([]),
+});
+
+export type AiSettings = z.infer<typeof AiSettingsSchema>;
+
+export const DefaultAiSettings = {
+  providers: [],
+} satisfies AiSettings;
+
+export const NextTranscodingSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
+  baseUrl: z.string().nullish(),
+  resolverBaseUrl: z.string().nullish(),
+  resolverToken: z.string().nullish(),
+  nextConfigFolder: z.string().default('/config/next'),
+  hlsOutputFolder: z.string().default('/tmp/next-hls'),
+});
+
+export type NextTranscodingSettings = z.infer<
+  typeof NextTranscodingSettingsSchema
+>;
+
+export const DefaultNextTranscodingSettings = {
+  enabled: true,
+  baseUrl: null,
+  resolverBaseUrl: null,
+  resolverToken: null,
+  nextConfigFolder: '/config/next',
+  hlsOutputFolder: '/tmp/next-hls',
+} satisfies NextTranscodingSettings;
+
+export const CommercialBrainzSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
+  baseUrl: z.string().default('https://commercialbrainz.org'),
+  apiToken: z.string().default(''),
+  maxSyncResults: z.number().int().min(1).max(500).default(500),
+  minYear: z.number().int().nullish(),
+  maxYear: z.number().int().nullish(),
+  decades: z.array(z.number().int()).default([]),
+  brands: z.array(z.string()).default([]),
+  tags: z.array(z.string()).default([]),
+  excludeTags: z.array(z.string()).default([]),
+  genres: z.array(z.string()).default([]),
+  networks: z.array(z.string()).default([]),
+  channelNames: z.array(z.string()).default([]),
+  allowSpoof: z.boolean().default(true),
+  allowFake: z.boolean().default(true),
+  allowReal: z.boolean().default(true),
+  allowAiEnhanced: z.boolean().default(true),
+  allowLateNight: z.boolean().default(true),
+  allowAdultRated: z.boolean().default(false),
+  allowBanned: z.boolean().default(false),
+});
+
+export type CommercialBrainzSettings = z.infer<
+  typeof CommercialBrainzSettingsSchema
+>;
+
+export const DefaultCommercialBrainzSettings = {
+  enabled: true,
+  baseUrl: 'https://commercialbrainz.org',
+  apiToken: '',
+  maxSyncResults: 500,
+  minYear: null,
+  maxYear: null,
+  decades: [],
+  brands: [],
+  tags: [],
+  excludeTags: [],
+  genres: [],
+  networks: [],
+  channelNames: [],
+  allowSpoof: true,
+  allowFake: true,
+  allowReal: true,
+  allowAiEnhanced: true,
+  allowLateNight: true,
+  allowAdultRated: false,
+  allowBanned: false,
+} satisfies CommercialBrainzSettings;
+
+export const EmergencySettingsSchema = z.object({
+  alertDisplay: z.enum(['off', 'cutin', 'ticker']).default('off'),
+  cutinIntervalMinutes: z.number().int().min(1).max(180).default(15),
+  cutinDurationSeconds: z.number().int().min(5).max(120).default(20),
+  location: z.string().default(''),
+  source: z.enum(['auto', 'us', 'world']).default('auto'),
+});
+
+export type EmergencySettings = z.infer<typeof EmergencySettingsSchema>;
+
+export const DefaultEmergencySettings = {
+  alertDisplay: 'off',
+  cutinIntervalMinutes: 15,
+  cutinDurationSeconds: 20,
+  location: '',
+  source: 'auto',
+} satisfies EmergencySettings;
+
+export const OffAirSettingsSchema = z.object({
+  displayMode: z.enum(['slate_image', 'color_bars', 'static']).default('slate_image'),
+  slateVariant: z.enum(['usa', 'international']).default('usa'),
+  audioMode: z.enum(['background_music', 'white_noise', 'silence', 'beep_tone']).default('background_music'),
+  musicSource: z.enum(['all_music_libraries', 'named_library', 'local_packs']).default('all_music_libraries'),
+  musicLibraryName: z.string().default(''),
+  musicLibraryId: z.string().default(''),
+});
+
+export type OffAirSettings = z.infer<typeof OffAirSettingsSchema>;
+
+export const DefaultOffAirSettings = {
+  displayMode: 'slate_image',
+  slateVariant: 'usa',
+  audioMode: 'background_music',
+  musicSource: 'all_music_libraries',
+  musicLibraryName: '',
+  musicLibraryId: '',
+} satisfies OffAirSettings;
+
 export const SystemSettingsSchema = z.object({
   backup: BackupSettingsSchema,
   logging: LoggingSettingsSchema,
   server: ServerSettingsSchema.default(DefaultServerSettings),
+  quickPin: QuickPinSettingsSchema.default(DefaultQuickPinSettings),
+  weather: WeatherSettingsSchema.default(DefaultWeatherSettings),
+  news: NewsSettingsSchema.default(DefaultNewsSettings),
+  ai: AiSettingsSchema.default(DefaultAiSettings),
+  nextTranscoding: NextTranscodingSettingsSchema.default(
+    DefaultNextTranscodingSettings,
+  ),
+  commercialBrainz: CommercialBrainzSettingsSchema.default(
+    DefaultCommercialBrainzSettings,
+  ),
+  emergency: EmergencySettingsSchema.default(DefaultEmergencySettings),
+  offAir: OffAirSettingsSchema.default(DefaultOffAirSettings),
 });
 
 export type SystemSettings = z.infer<typeof SystemSettingsSchema>;

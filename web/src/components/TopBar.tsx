@@ -212,7 +212,7 @@ export const TopBar = () => {
           sx={{ pl: 1 }}
         >
           <RouterLink underline="none" color="inherit" to="/guide">
-            Tunarr
+            ChannelFlow
           </RouterLink>
         </Typography>
         <Box sx={{ flexGrow: 1 }} />

@@ -36,6 +36,16 @@ import { ProgramGroupingApiController } from './programGroupingApi.ts';
 import { programmingApi } from './programmingApi.js';
 import { sessionApiRouter } from './sessionApi.js';
 import { settingsApi } from './settingsApi.ts';
+import { quickPinApi } from './quickPinApi.ts';
+import { presetsApi } from './presetsApi.ts';
+import { weatherApi } from './weatherApi.ts';
+import { newsApi } from './newsApi.ts';
+import { aiApi } from './aiApi.ts';
+import { nextSettingsApi } from './nextApi.ts';
+import { commercialBrainzApi } from './commercialBrainzApi.ts';
+import { emergencyApi } from './emergencyApi.ts';
+import { offAirApi } from './offAirApi.ts';
+import { commercialDetectApi } from './commercialDetectApi.ts';
 import { SmartCollectionsApiController } from './smartCollectionsApi.ts';
 import { systemApiRouter } from './systemApi.js';
 import { tasksApiRouter } from './tasksApi.js';
@@ -80,6 +90,16 @@ export const apiRouter: RouterPluginAsyncCallback = async (fastify) => {
     .register(sessionApiRouter)
     .register(embyApiRouter)
     .register(settingsApi)
+    .register(quickPinApi)
+    .register(presetsApi)
+    .register(weatherApi)
+    .register(newsApi)
+    .register(aiApi)
+    .register(nextSettingsApi)
+    .register(commercialBrainzApi)
+    .register(emergencyApi)
+    .register(offAirApi)
+    .register(commercialDetectApi)
     .register(streamSelectionRouter)
     .register(troubleshootApiRouter)
     .register(trashApi)

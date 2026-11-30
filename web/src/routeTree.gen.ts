@@ -10,9 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as WelcomeRouteImport } from './routes/welcome';
+import { Route as WeatherRouteImport } from './routes/weather';
 import { Route as SystemRouteImport } from './routes/system';
 import { Route as SettingsRouteImport } from './routes/settings';
 import { Route as SearchRouteImport } from './routes/search';
+import { Route as NewsRouteImport } from './routes/news';
 import { Route as GuideRouteImport } from './routes/guide';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SystemIndexRouteImport } from './routes/system/index';
@@ -26,13 +28,19 @@ import { Route as SystemDebugRouteImport } from './routes/system/debug';
 import { Route as SettingsXmltvRouteImport } from './routes/settings/xmltv';
 import { Route as SettingsSourcesRouteImport } from './routes/settings/sources';
 import { Route as SettingsScannerRouteImport } from './routes/settings/scanner';
+import { Route as SettingsQuickpinRouteImport } from './routes/settings/quickpin';
+import { Route as SettingsOffairRouteImport } from './routes/settings/offair';
 import { Route as SettingsHdhrRouteImport } from './routes/settings/hdhr';
 import { Route as SettingsGeneralRouteImport } from './routes/settings/general';
 import { Route as SettingsFfmpegRouteImport } from './routes/settings/ffmpeg';
 import { Route as SettingsFeaturesRouteImport } from './routes/settings/features';
+import { Route as SettingsEmergencyRouteImport } from './routes/settings/emergency';
+import { Route as SettingsCommercialbrainzRouteImport } from './routes/settings/commercialbrainz';
+import { Route as SettingsAiRouteImport } from './routes/settings/ai';
 import { Route as LibraryFillersRouteImport } from './routes/library/fillers';
 import { Route as LibraryCustomShowsRouteImport } from './routes/library/custom-shows';
 import { Route as ChannelsTestRouteImport } from './routes/channels_/test';
+import { Route as ChannelsPresetsRouteImport } from './routes/channels_/presets';
 import { Route as ChannelsNewRouteImport } from './routes/channels_/new';
 import { Route as ChannelsChannelIdRouteRouteImport } from './routes/channels_/$channelId/route';
 import { Route as Media_sourcesMediaSourceIdIndexRouteImport } from './routes/media_sources_/$mediaSourceId/index';
@@ -68,6 +76,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any);
+const WeatherRoute = WeatherRouteImport.update({
+  id: '/weather',
+  path: '/weather',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SystemRoute = SystemRouteImport.update({
   id: '/system',
   path: '/system',
@@ -81,6 +94,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SearchRoute = SearchRouteImport.update({
   id: '/search',
   path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const NewsRoute = NewsRouteImport.update({
+  id: '/news',
+  path: '/news',
   getParentRoute: () => rootRouteImport,
 } as any);
 const GuideRoute = GuideRouteImport.update({
@@ -148,6 +166,16 @@ const SettingsScannerRoute = SettingsScannerRouteImport.update({
   path: '/scanner',
   getParentRoute: () => SettingsRoute,
 } as any);
+const SettingsQuickpinRoute = SettingsQuickpinRouteImport.update({
+  id: '/quickpin',
+  path: '/quickpin',
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsOffairRoute = SettingsOffairRouteImport.update({
+  id: '/offair',
+  path: '/offair',
+  getParentRoute: () => SettingsRoute,
+} as any);
 const SettingsHdhrRoute = SettingsHdhrRouteImport.update({
   id: '/hdhr',
   path: '/hdhr',
@@ -168,6 +196,22 @@ const SettingsFeaturesRoute = SettingsFeaturesRouteImport.update({
   path: '/features',
   getParentRoute: () => SettingsRoute,
 } as any);
+const SettingsEmergencyRoute = SettingsEmergencyRouteImport.update({
+  id: '/emergency',
+  path: '/emergency',
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsCommercialbrainzRoute =
+  SettingsCommercialbrainzRouteImport.update({
+    id: '/commercialbrainz',
+    path: '/commercialbrainz',
+    getParentRoute: () => SettingsRoute,
+  } as any);
+const SettingsAiRoute = SettingsAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => SettingsRoute,
+} as any);
 const LibraryFillersRoute = LibraryFillersRouteImport.update({
   id: '/library/fillers',
   path: '/library/fillers',
@@ -181,6 +225,11 @@ const LibraryCustomShowsRoute = LibraryCustomShowsRouteImport.update({
 const ChannelsTestRoute = ChannelsTestRouteImport.update({
   id: '/channels_/test',
   path: '/channels/test',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ChannelsPresetsRoute = ChannelsPresetsRouteImport.update({
+  id: '/channels_/presets',
+  path: '/channels/presets',
   getParentRoute: () => rootRouteImport,
 } as any);
 const ChannelsNewRoute = ChannelsNewRouteImport.update({
@@ -352,19 +401,27 @@ const ChannelsChannelIdProgrammingAddRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
   '/guide': typeof GuideRoute;
+  '/news': typeof NewsRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/system': typeof SystemRouteWithChildren;
+  '/weather': typeof WeatherRoute;
   '/welcome': typeof WelcomeRoute;
   '/channels/$channelId': typeof ChannelsChannelIdRouteRouteWithChildren;
   '/channels/new': typeof ChannelsNewRoute;
+  '/channels/presets': typeof ChannelsPresetsRoute;
   '/channels/test': typeof ChannelsTestRoute;
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
+  '/settings/ai': typeof SettingsAiRoute;
+  '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
+  '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
+  '/settings/offair': typeof SettingsOffairRoute;
+  '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
   '/settings/sources': typeof SettingsSourcesRoute;
   '/settings/xmltv': typeof SettingsXmltvRoute;
@@ -407,17 +464,25 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/guide': typeof GuideRoute;
+  '/news': typeof NewsRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
+  '/weather': typeof WeatherRoute;
   '/welcome': typeof WelcomeRoute;
   '/channels/new': typeof ChannelsNewRoute;
+  '/channels/presets': typeof ChannelsPresetsRoute;
   '/channels/test': typeof ChannelsTestRoute;
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
+  '/settings/ai': typeof SettingsAiRoute;
+  '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
+  '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
+  '/settings/offair': typeof SettingsOffairRoute;
+  '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
   '/settings/sources': typeof SettingsSourcesRoute;
   '/settings/xmltv': typeof SettingsXmltvRoute;
@@ -459,19 +524,27 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
   '/guide': typeof GuideRoute;
+  '/news': typeof NewsRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/system': typeof SystemRouteWithChildren;
+  '/weather': typeof WeatherRoute;
   '/welcome': typeof WelcomeRoute;
   '/channels_/$channelId': typeof ChannelsChannelIdRouteRouteWithChildren;
   '/channels_/new': typeof ChannelsNewRoute;
+  '/channels_/presets': typeof ChannelsPresetsRoute;
   '/channels_/test': typeof ChannelsTestRoute;
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
+  '/settings/ai': typeof SettingsAiRoute;
+  '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
+  '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
+  '/settings/offair': typeof SettingsOffairRoute;
+  '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
   '/settings/sources': typeof SettingsSourcesRoute;
   '/settings/xmltv': typeof SettingsXmltvRoute;
@@ -516,19 +589,27 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/guide'
+    | '/news'
     | '/search'
     | '/settings'
     | '/system'
+    | '/weather'
     | '/welcome'
     | '/channels/$channelId'
     | '/channels/new'
+    | '/channels/presets'
     | '/channels/test'
     | '/library/custom-shows'
     | '/library/fillers'
+    | '/settings/ai'
+    | '/settings/commercialbrainz'
+    | '/settings/emergency'
     | '/settings/features'
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
+    | '/settings/offair'
+    | '/settings/quickpin'
     | '/settings/scanner'
     | '/settings/sources'
     | '/settings/xmltv'
@@ -571,17 +652,25 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/guide'
+    | '/news'
     | '/search'
     | '/settings'
+    | '/weather'
     | '/welcome'
     | '/channels/new'
+    | '/channels/presets'
     | '/channels/test'
     | '/library/custom-shows'
     | '/library/fillers'
+    | '/settings/ai'
+    | '/settings/commercialbrainz'
+    | '/settings/emergency'
     | '/settings/features'
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
+    | '/settings/offair'
+    | '/settings/quickpin'
     | '/settings/scanner'
     | '/settings/sources'
     | '/settings/xmltv'
@@ -622,19 +711,27 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/guide'
+    | '/news'
     | '/search'
     | '/settings'
     | '/system'
+    | '/weather'
     | '/welcome'
     | '/channels_/$channelId'
     | '/channels_/new'
+    | '/channels_/presets'
     | '/channels_/test'
     | '/library/custom-shows'
     | '/library/fillers'
+    | '/settings/ai'
+    | '/settings/commercialbrainz'
+    | '/settings/emergency'
     | '/settings/features'
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
+    | '/settings/offair'
+    | '/settings/quickpin'
     | '/settings/scanner'
     | '/settings/sources'
     | '/settings/xmltv'
@@ -678,12 +775,15 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   GuideRoute: typeof GuideRoute;
+  NewsRoute: typeof NewsRoute;
   SearchRoute: typeof SearchRoute;
   SettingsRoute: typeof SettingsRouteWithChildren;
   SystemRoute: typeof SystemRouteWithChildren;
+  WeatherRoute: typeof WeatherRoute;
   WelcomeRoute: typeof WelcomeRoute;
   ChannelsChannelIdRouteRoute: typeof ChannelsChannelIdRouteRouteWithChildren;
   ChannelsNewRoute: typeof ChannelsNewRoute;
+  ChannelsPresetsRoute: typeof ChannelsPresetsRoute;
   ChannelsTestRoute: typeof ChannelsTestRoute;
   LibraryCustomShowsRoute: typeof LibraryCustomShowsRoute;
   LibraryFillersRoute: typeof LibraryFillersRoute;
@@ -711,6 +811,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/weather': {
+      id: '/weather';
+      path: '/weather';
+      fullPath: '/weather';
+      preLoaderRoute: typeof WeatherRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/system': {
       id: '/system';
       path: '/system';
@@ -730,6 +837,13 @@ declare module '@tanstack/react-router' {
       path: '/search';
       fullPath: '/search';
       preLoaderRoute: typeof SearchRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/news': {
+      id: '/news';
+      path: '/news';
+      fullPath: '/news';
+      preLoaderRoute: typeof NewsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/guide': {
@@ -823,6 +937,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsScannerRouteImport;
       parentRoute: typeof SettingsRoute;
     };
+    '/settings/quickpin': {
+      id: '/settings/quickpin';
+      path: '/quickpin';
+      fullPath: '/settings/quickpin';
+      preLoaderRoute: typeof SettingsQuickpinRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    '/settings/offair': {
+      id: '/settings/offair';
+      path: '/offair';
+      fullPath: '/settings/offair';
+      preLoaderRoute: typeof SettingsOffairRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
     '/settings/hdhr': {
       id: '/settings/hdhr';
       path: '/hdhr';
@@ -851,6 +979,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsFeaturesRouteImport;
       parentRoute: typeof SettingsRoute;
     };
+    '/settings/emergency': {
+      id: '/settings/emergency';
+      path: '/emergency';
+      fullPath: '/settings/emergency';
+      preLoaderRoute: typeof SettingsEmergencyRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    '/settings/commercialbrainz': {
+      id: '/settings/commercialbrainz';
+      path: '/commercialbrainz';
+      fullPath: '/settings/commercialbrainz';
+      preLoaderRoute: typeof SettingsCommercialbrainzRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    '/settings/ai': {
+      id: '/settings/ai';
+      path: '/ai';
+      fullPath: '/settings/ai';
+      preLoaderRoute: typeof SettingsAiRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
     '/library/fillers': {
       id: '/library/fillers';
       path: '/library/fillers';
@@ -870,6 +1019,13 @@ declare module '@tanstack/react-router' {
       path: '/channels/test';
       fullPath: '/channels/test';
       preLoaderRoute: typeof ChannelsTestRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/channels_/presets': {
+      id: '/channels_/presets';
+      path: '/channels/presets';
+      fullPath: '/channels/presets';
+      preLoaderRoute: typeof ChannelsPresetsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/channels_/new': {
@@ -1079,10 +1235,15 @@ declare module '@tanstack/react-router' {
 }
 
 interface SettingsRouteChildren {
+  SettingsAiRoute: typeof SettingsAiRoute;
+  SettingsCommercialbrainzRoute: typeof SettingsCommercialbrainzRoute;
+  SettingsEmergencyRoute: typeof SettingsEmergencyRoute;
   SettingsFeaturesRoute: typeof SettingsFeaturesRoute;
   SettingsFfmpegRoute: typeof SettingsFfmpegRoute;
   SettingsGeneralRoute: typeof SettingsGeneralRoute;
   SettingsHdhrRoute: typeof SettingsHdhrRoute;
+  SettingsOffairRoute: typeof SettingsOffairRoute;
+  SettingsQuickpinRoute: typeof SettingsQuickpinRoute;
   SettingsScannerRoute: typeof SettingsScannerRoute;
   SettingsSourcesRoute: typeof SettingsSourcesRoute;
   SettingsXmltvRoute: typeof SettingsXmltvRoute;
@@ -1091,10 +1252,15 @@ interface SettingsRouteChildren {
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAiRoute: SettingsAiRoute,
+  SettingsCommercialbrainzRoute: SettingsCommercialbrainzRoute,
+  SettingsEmergencyRoute: SettingsEmergencyRoute,
   SettingsFeaturesRoute: SettingsFeaturesRoute,
   SettingsFfmpegRoute: SettingsFfmpegRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsHdhrRoute: SettingsHdhrRoute,
+  SettingsOffairRoute: SettingsOffairRoute,
+  SettingsQuickpinRoute: SettingsQuickpinRoute,
   SettingsScannerRoute: SettingsScannerRoute,
   SettingsSourcesRoute: SettingsSourcesRoute,
   SettingsXmltvRoute: SettingsXmltvRoute,
@@ -1224,12 +1390,15 @@ const LibraryFillersNewRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   GuideRoute: GuideRoute,
+  NewsRoute: NewsRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SystemRoute: SystemRouteWithChildren,
+  WeatherRoute: WeatherRoute,
   WelcomeRoute: WelcomeRoute,
   ChannelsChannelIdRouteRoute: ChannelsChannelIdRouteRouteWithChildren,
   ChannelsNewRoute: ChannelsNewRoute,
+  ChannelsPresetsRoute: ChannelsPresetsRoute,
   ChannelsTestRoute: ChannelsTestRoute,
   LibraryCustomShowsRoute: LibraryCustomShowsRoute,
   LibraryFillersRoute: LibraryFillersRoute,

@@ -1,0 +1,60 @@
+/* Emergency Broadcast System page. */
+.ebs-media-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 1rem;
+    margin-top: 0.4rem;
+}
+.ebs-media-item {
+    margin: 0;
+    padding: 0.4rem;
+    border: 1px solid var(--border);
+    border-radius: 0.35rem;
+}
+.ebs-media-item.wide {
+    grid-column: span 2;
+}
+.ebs-media-item img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 12rem;
+    object-fit: contain;
+    background: #101010;
+    border-radius: 0.25rem;
+}
+.ebs-media-item figcaption {
+    margin-top: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+}
+
+.ebs-audio {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 0.4rem;
+}
+.ebs-audio figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+.ebs-audio figcaption {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.ebs-audio audio { width: 18rem; max-width: 100%; }
+/* Alert status cards. */
+.alert-list { display: grid; gap: 0.5rem; margin-top: 0.4rem; }
+.alert-card {
+    border: 1px solid var(--border);
+    border-left: 3px solid #e6473b;
+    border-radius: 0.35rem;
+    padding: 0.5rem 0.6rem;
+}
+.alert-card-title { font-weight: 600; }
+.alert-card-body { color: var(--muted); font-size: 0.84rem; margin-top: 0.2rem; }
+.alert-card-note { color: var(--muted); font-size: 0.76rem; margin-top: 0.15rem; }

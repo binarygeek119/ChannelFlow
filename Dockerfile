@@ -38,6 +38,9 @@ RUN corepack enable && corepack enable pnpm
 RUN pnpm --version
 RUN ln -s /usr/local/bin/ffmpeg /usr/bin/ffmpeg
 RUN ln -s /usr/local/bin/ffprobe /usr/bin/ffprobe
+# yt-dlp for YouTube/remote video ingestion
+RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp \
+    && chmod a+rx /usr/local/bin/yt-dlp
 RUN curl -sfS https://dotenvx.sh | sh
 ENTRYPOINT [ "dotenvx", "run", "--", "/tunarr/tunarr" ]
 CMD [ "server" ]

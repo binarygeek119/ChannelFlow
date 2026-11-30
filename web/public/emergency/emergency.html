@@ -1,0 +1,91 @@
+<div class="panel">
+          <div class="panel-head">
+            <h2>Emergency Broadcast System</h2>
+          </div>
+          <p class="hint">
+            When NOAA has watches or warnings for the Weather tab location, programming splices an EBS graphic
+            onto the current show — same show, same playhead, no Off Air slate. A ticker scrolls alert text over a
+            pre-rendered strip; the alerts screen fills the frame and keeps the show audio lower under the
+            attention/end tones. Choose the display and how often it cuts in, then test.
+          </p>
+          <form id="alert-form" class="ms-form" autocomplete="off">
+            <div class="field">
+              <label class="field-label" for="alert-display">Alert display</label>
+              <select id="alert-display"></select>
+            </div>
+            <div class="field" id="alert-cutin-fields">
+              <label class="field-label" for="alert-cutin-interval">How often (minutes)</label>
+              <input id="alert-cutin-interval" type="number" min="1" max="180" step="1" value="15">
+            </div>
+            <div class="field" id="alert-cutin-duration-field">
+              <label class="field-label" for="alert-cutin-duration">How long (seconds)</label>
+              <input id="alert-cutin-duration" type="number" min="5" max="120" step="1" value="20">
+            </div>
+            <div class="field">
+              <label class="field-label" for="alert-location">Alert location</label>
+              <input id="alert-location" type="text" placeholder="ZIP, city, or lat,lon">
+              <small class="field-hint">Where active weather alerts are fetched for.</small>
+            </div>
+            <div class="field">
+              <label class="field-label" for="alert-source">Alert source</label>
+              <select id="alert-source">
+                <option value="auto">Auto (NOAA in the US, Open-Meteo worldwide)</option>
+                <option value="us">United States</option>
+                <option value="world">World</option>
+              </select>
+            </div>
+            <div class="ms-form-actions">
+              <button type="button" class="ghost" id="alert-test">Test alerts</button>
+              <button type="submit" class="primary" id="alert-save">Save Alert Settings</button>
+            </div>
+            <p class="field-note" id="alert-result"></p>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Alert status</h3>
+          </div>
+          <p class="hint">
+            What the overlay would do right now — the mode, the active weather alerts for the
+            location, and the cut-in schedule.
+          </p>
+          <p class="hint" id="alert-status"></p>
+          <div id="alert-list" class="alert-list"></div>
+          <div class="actions">
+            <button type="button" class="ghost" id="alert-refresh">Refresh alerts</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Alert media</h3>
+          </div>
+          <p class="hint">
+            The EBS graphics the channel splices onto programming — the fullscreen alert and
+            the ticker strip — carried over from v1.0.0. (The offline screens live with
+            Off Air.)
+          </p>
+          <div id="ebs-media" class="ebs-media-grid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Alert audio</h3>
+          </div>
+          <p class="hint">
+            The alert tones that accompany an EBS cut-in — carried over from v1.0.0's
+            audio/EBS.
+          </p>
+          <div class="ebs-audio">
+            <figure>
+              <figcaption>Weather alert (loop)</figcaption>
+              <audio controls preload="none" src="/plugin/com.channelflow.emergency/web/audio/EBS/weather_alert.ogg"></audio>
+            </figure>
+            <figure>
+              <figcaption>Weather alert (single tone)</figcaption>
+              <audio controls preload="none" src="/plugin/com.channelflow.emergency/web/audio/EBS/weather_alert_single.mp3"></audio>
+            </figure>
+          </div>
+        </div>
+      </section>

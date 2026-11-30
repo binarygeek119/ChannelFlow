@@ -54,6 +54,11 @@ export const SearchServerSettingsSchema = z.object({
 export const ServerSettingsSchema = z.object({
   port: z.number().min(1).max(65535).optional().default(8000),
   searchSettings: SearchServerSettingsSchema,
+  localUrl: z.string().default('').describe('Local base URL for Live TV URLs'),
+  publicUrl: z
+    .string()
+    .default('')
+    .describe('Public base URL for Live TV URLs'),
 });
 
 export type ServerSettings = z.infer<typeof ServerSettingsSchema>;
@@ -63,6 +68,8 @@ export const DefaultServerSettings = {
   searchSettings: {
     snapshotIntervalHours: 4,
   },
+  localUrl: '',
+  publicUrl: '',
 } satisfies ServerSettings;
 
 export const QuickPinSettingsSchema = z.object({

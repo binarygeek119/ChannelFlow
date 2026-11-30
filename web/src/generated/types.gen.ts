@@ -2824,6 +2824,67 @@ export type SearchFilter = {
     };
 };
 
+export type GetApiAuthStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/status';
+};
+
+export type GetApiAuthStatusResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAuthLoginData = {
+    body: {
+        password: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/login';
+};
+
+export type PostApiAuthLoginResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAuthLogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type PostApiAuthLogoutResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiAuthPasswordData = {
+    body: {
+        currentPassword?: string;
+        newPassword: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/password';
+};
+
+export type PutApiAuthPasswordResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type GetApiTasksData = {
     body?: never;
     path?: never;
@@ -10777,6 +10838,126 @@ export type GetApiSystemSettingsResponses = {
                 maxIndexingMemory?: number;
                 snapshotIntervalHours: number;
             };
+            /**
+             * Local base URL for Live TV URLs
+             */
+            localUrl: string;
+            /**
+             * Public base URL for Live TV URLs
+             */
+            publicUrl: string;
+        };
+        quickPin: {
+            /**
+             * Quick Pin relay server origin
+             */
+            pinServerUrl: string;
+            /**
+             * Local base URL for Live TV URLs
+             */
+            localUrl: string;
+            /**
+             * Public base URL for Live TV URLs
+             */
+            publicUrl: string;
+        };
+        weather: {
+            weatherstarVariant: 'ws4kp' | 'ws3kp';
+            source: 'auto' | 'us' | 'world';
+            defaultLocation: string;
+            units: 'us' | 'si';
+            autoWide169: boolean;
+            screens: Array<string>;
+            guideEnabled: boolean;
+            guideBuildTime: string;
+        };
+        news: {
+            header: string;
+            feeds: Array<{
+                url: string;
+                enabled: boolean;
+            }>;
+            refreshMinutes: number;
+            articleCount: number;
+            ttsVoice: string;
+            ttsEngine: 'ai' | 'google';
+            anchorIntro: string;
+            anchorOutro: string;
+            use24Hour: boolean;
+            ttsEnabled: boolean;
+            aiRewrite: boolean;
+            showHeader: boolean;
+            headlinesOnly: boolean;
+            noMusic: boolean;
+            bulletinEnabled: boolean;
+            minimumNewStories: number;
+            bulletinTimes: string;
+            bulletinMarks: Array<string>;
+        };
+        ai: {
+            providers: Array<{
+                id: string;
+                name: string;
+                baseUrl: string;
+                apiKey: string;
+                model: string;
+                visionModel?: string | null;
+                ttsModel?: string | null;
+                ttsVoice?: string | null;
+                temperature: number;
+                enabled: boolean;
+                priority: number;
+                ollama: boolean;
+            }>;
+        };
+        nextTranscoding: {
+            enabled: boolean;
+            baseUrl?: string | null;
+            resolverBaseUrl?: string | null;
+            resolverToken?: string | null;
+            nextConfigFolder: string;
+            hlsOutputFolder: string;
+        };
+        commercialBrainz: {
+            enabled: boolean;
+            baseUrl: string;
+            apiToken: string;
+            maxSyncResults: number;
+            minYear?: number | null;
+            maxYear?: number | null;
+            decades: Array<number>;
+            brands: Array<string>;
+            tags: Array<string>;
+            excludeTags: Array<string>;
+            genres: Array<string>;
+            networks: Array<string>;
+            channelNames: Array<string>;
+            allowSpoof: boolean;
+            allowFake: boolean;
+            allowReal: boolean;
+            allowAiEnhanced: boolean;
+            allowLateNight: boolean;
+            allowAdultRated: boolean;
+            allowBanned: boolean;
+        };
+        emergency: {
+            alertDisplay: 'off' | 'cutin' | 'ticker';
+            cutinIntervalMinutes: number;
+            cutinDurationSeconds: number;
+            location: string;
+            source: 'auto' | 'us' | 'world';
+        };
+        offAir: {
+            displayMode: 'slate_image' | 'color_bars' | 'static';
+            slateVariant: 'usa' | 'international';
+            audioMode: 'background_music' | 'white_noise' | 'silence' | 'beep_tone';
+            musicSource: 'all_music_libraries' | 'named_library' | 'local_packs';
+            musicLibraryName: string;
+            musicLibraryId: string;
+        };
+        appAuth: {
+            passwordHash: string;
+            sessionExpiryHours: number;
         };
         dataDirectory: string;
         searchServerAddress: string;
@@ -10836,6 +11017,14 @@ export type PutApiSystemSettingsData = {
                 maxIndexingMemory?: number;
                 snapshotIntervalHours?: number;
             };
+            /**
+             * Local base URL for Live TV URLs
+             */
+            localUrl?: string;
+            /**
+             * Public base URL for Live TV URLs
+             */
+            publicUrl?: string;
         };
     };
     path?: never;
@@ -10899,6 +11088,126 @@ export type PutApiSystemSettingsResponses = {
                 maxIndexingMemory?: number;
                 snapshotIntervalHours: number;
             };
+            /**
+             * Local base URL for Live TV URLs
+             */
+            localUrl: string;
+            /**
+             * Public base URL for Live TV URLs
+             */
+            publicUrl: string;
+        };
+        quickPin: {
+            /**
+             * Quick Pin relay server origin
+             */
+            pinServerUrl: string;
+            /**
+             * Local base URL for Live TV URLs
+             */
+            localUrl: string;
+            /**
+             * Public base URL for Live TV URLs
+             */
+            publicUrl: string;
+        };
+        weather: {
+            weatherstarVariant: 'ws4kp' | 'ws3kp';
+            source: 'auto' | 'us' | 'world';
+            defaultLocation: string;
+            units: 'us' | 'si';
+            autoWide169: boolean;
+            screens: Array<string>;
+            guideEnabled: boolean;
+            guideBuildTime: string;
+        };
+        news: {
+            header: string;
+            feeds: Array<{
+                url: string;
+                enabled: boolean;
+            }>;
+            refreshMinutes: number;
+            articleCount: number;
+            ttsVoice: string;
+            ttsEngine: 'ai' | 'google';
+            anchorIntro: string;
+            anchorOutro: string;
+            use24Hour: boolean;
+            ttsEnabled: boolean;
+            aiRewrite: boolean;
+            showHeader: boolean;
+            headlinesOnly: boolean;
+            noMusic: boolean;
+            bulletinEnabled: boolean;
+            minimumNewStories: number;
+            bulletinTimes: string;
+            bulletinMarks: Array<string>;
+        };
+        ai: {
+            providers: Array<{
+                id: string;
+                name: string;
+                baseUrl: string;
+                apiKey: string;
+                model: string;
+                visionModel?: string | null;
+                ttsModel?: string | null;
+                ttsVoice?: string | null;
+                temperature: number;
+                enabled: boolean;
+                priority: number;
+                ollama: boolean;
+            }>;
+        };
+        nextTranscoding: {
+            enabled: boolean;
+            baseUrl?: string | null;
+            resolverBaseUrl?: string | null;
+            resolverToken?: string | null;
+            nextConfigFolder: string;
+            hlsOutputFolder: string;
+        };
+        commercialBrainz: {
+            enabled: boolean;
+            baseUrl: string;
+            apiToken: string;
+            maxSyncResults: number;
+            minYear?: number | null;
+            maxYear?: number | null;
+            decades: Array<number>;
+            brands: Array<string>;
+            tags: Array<string>;
+            excludeTags: Array<string>;
+            genres: Array<string>;
+            networks: Array<string>;
+            channelNames: Array<string>;
+            allowSpoof: boolean;
+            allowFake: boolean;
+            allowReal: boolean;
+            allowAiEnhanced: boolean;
+            allowLateNight: boolean;
+            allowAdultRated: boolean;
+            allowBanned: boolean;
+        };
+        emergency: {
+            alertDisplay: 'off' | 'cutin' | 'ticker';
+            cutinIntervalMinutes: number;
+            cutinDurationSeconds: number;
+            location: string;
+            source: 'auto' | 'us' | 'world';
+        };
+        offAir: {
+            displayMode: 'slate_image' | 'color_bars' | 'static';
+            slateVariant: 'usa' | 'international';
+            audioMode: 'background_music' | 'white_noise' | 'silence' | 'beep_tone';
+            musicSource: 'all_music_libraries' | 'named_library' | 'local_packs';
+            musicLibraryName: string;
+            musicLibraryId: string;
+        };
+        appAuth: {
+            passwordHash: string;
+            sessionExpiryHours: number;
         };
         dataDirectory: string;
         searchServerAddress: string;
@@ -12969,6 +13278,663 @@ export type PutApiSettingsMediaSourceResponses = {
 
 export type PutApiSettingsMediaSourceResponse = PutApiSettingsMediaSourceResponses[keyof PutApiSettingsMediaSourceResponses];
 
+export type GetApiQuickpinData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/quickpin';
+};
+
+export type GetApiQuickpinResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        pinServerUrl: string;
+        localUrl: string;
+        publicUrl: string;
+    };
+};
+
+export type GetApiQuickpinResponse = GetApiQuickpinResponses[keyof GetApiQuickpinResponses];
+
+export type PutApiQuickpinData = {
+    body?: {
+        pinServerUrl?: string;
+        localUrl?: string;
+        publicUrl?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/quickpin';
+};
+
+export type PutApiQuickpinResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        pinServerUrl: string;
+        localUrl: string;
+        publicUrl: string;
+    };
+};
+
+export type PutApiQuickpinResponse = PutApiQuickpinResponses[keyof PutApiQuickpinResponses];
+
+export type PostApiQuickpinPairData = {
+    body: {
+        pin: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/quickpin/pair';
+};
+
+export type PostApiQuickpinPairErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+};
+
+export type PostApiQuickpinPairError = PostApiQuickpinPairErrors[keyof PostApiQuickpinPairErrors];
+
+export type PostApiQuickpinPairResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        delivered: boolean;
+        server: string;
+    };
+};
+
+export type PostApiQuickpinPairResponse = PostApiQuickpinPairResponses[keyof PostApiQuickpinPairResponses];
+
+export type GetApiPresetsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        mode?: 'retro' | 'modern';
+    };
+    url: '/api/presets';
+};
+
+export type GetApiPresetsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiPresetsByIdCreateData = {
+    body?: {
+        mode?: 'retro' | 'modern';
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/presets/{id}/create';
+};
+
+export type PostApiPresetsByIdCreateErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type PostApiPresetsByIdCreateError = PostApiPresetsByIdCreateErrors[keyof PostApiPresetsByIdCreateErrors];
+
+export type PostApiPresetsByIdCreateResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        id: string;
+        name: string;
+        number: number;
+    };
+};
+
+export type PostApiPresetsByIdCreateResponse = PostApiPresetsByIdCreateResponses[keyof PostApiPresetsByIdCreateResponses];
+
+export type GetApiWeatherData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/weather';
+};
+
+export type GetApiWeatherResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiWeatherData = {
+    body?: {
+        weatherstarVariant?: 'ws4kp' | 'ws3kp';
+        source?: 'auto' | 'us' | 'world';
+        defaultLocation?: string;
+        units?: 'us' | 'si';
+        autoWide169?: boolean;
+        screens?: Array<string>;
+        guideEnabled?: boolean;
+        guideBuildTime?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/weather';
+};
+
+export type PutApiWeatherResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiWeatherForecastData = {
+    body?: never;
+    path?: never;
+    query?: {
+        location?: string;
+    };
+    url: '/api/weather/forecast';
+};
+
+export type GetApiWeatherForecastResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiNewsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/news';
+};
+
+export type GetApiNewsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiNewsData = {
+    body?: {
+        header?: string;
+        feeds?: Array<unknown>;
+        refreshMinutes?: number;
+        articleCount?: number;
+        ttsVoice?: string;
+        ttsEngine?: string;
+        anchorIntro?: string;
+        anchorOutro?: string;
+        use24Hour?: boolean;
+        ttsEnabled?: boolean;
+        aiRewrite?: boolean;
+        showHeader?: boolean;
+        headlinesOnly?: boolean;
+        noMusic?: boolean;
+        bulletinEnabled?: boolean;
+        minimumNewStories?: number;
+        bulletinTimes?: string;
+        bulletinMarks?: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/news';
+};
+
+export type PutApiNewsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiNewsHeadlinesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/news/headlines';
+};
+
+export type GetApiNewsHeadlinesResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiNewsFetchFeedData = {
+    body: {
+        url: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/news/fetch-feed';
+};
+
+export type PostApiNewsFetchFeedResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiAiData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ai';
+};
+
+export type GetApiAiResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAiProvidersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ai/providers';
+};
+
+export type PostApiAiProvidersResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type DeleteApiAiProvidersByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ai/providers/{id}';
+};
+
+export type DeleteApiAiProvidersByIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiAiProvidersByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ai/providers/{id}';
+};
+
+export type PutApiAiProvidersByIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAiProvidersByIdTestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ai/providers/{id}/test';
+};
+
+export type PostApiAiProvidersByIdTestResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAiTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ai/test';
+};
+
+export type PostApiAiTestResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAiTestAllData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ai/test-all';
+};
+
+export type PostApiAiTestAllResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiAiModelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ai/models';
+};
+
+export type PostApiAiModelsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiNextData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/next';
+};
+
+export type GetApiNextResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiNextData = {
+    body?: {
+        enabled?: boolean;
+        baseUrl?: string | null;
+        resolverBaseUrl?: string | null;
+        resolverToken?: string | null;
+        nextConfigFolder?: string;
+        hlsOutputFolder?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/next';
+};
+
+export type PutApiNextResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiNextRegenerateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/next/regenerate';
+};
+
+export type PostApiNextRegenerateResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiCommercialbrainzData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/commercialbrainz';
+};
+
+export type GetApiCommercialbrainzResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiCommercialbrainzData = {
+    body?: {
+        enabled?: boolean;
+        baseUrl?: string;
+        apiToken?: string;
+        maxSyncResults?: number;
+        minYear?: number | null;
+        maxYear?: number | null;
+        decades?: Array<number>;
+        brands?: Array<string>;
+        tags?: Array<string>;
+        excludeTags?: Array<string>;
+        genres?: Array<string>;
+        networks?: Array<string>;
+        channelNames?: Array<string>;
+        allowSpoof?: boolean;
+        allowFake?: boolean;
+        allowReal?: boolean;
+        allowAiEnhanced?: boolean;
+        allowLateNight?: boolean;
+        allowAdultRated?: boolean;
+        allowBanned?: boolean;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/commercialbrainz';
+};
+
+export type PutApiCommercialbrainzResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiCommercialbrainzTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/commercialbrainz/test';
+};
+
+export type GetApiCommercialbrainzTestResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiEmergencyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/emergency';
+};
+
+export type GetApiEmergencyResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiEmergencyData = {
+    body?: {
+        alertDisplay?: 'off' | 'cutin' | 'ticker';
+        cutinIntervalMinutes?: number;
+        cutinDurationSeconds?: number;
+        location?: string;
+        source?: 'auto' | 'us' | 'world';
+    };
+    path?: never;
+    query?: never;
+    url: '/api/emergency';
+};
+
+export type PutApiEmergencyResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiEmergencyTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/emergency/test';
+};
+
+export type GetApiEmergencyTestResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiEmergencyAlertsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/emergency/alerts';
+};
+
+export type GetApiEmergencyAlertsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiOffairData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/offair';
+};
+
+export type GetApiOffairResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PutApiOffairData = {
+    body?: unknown;
+    path?: never;
+    query?: never;
+    url: '/api/offair';
+};
+
+export type PutApiOffairResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type DeleteApiOffairSlatesByVariantData = {
+    body?: never;
+    path: {
+        variant: string;
+    };
+    query?: never;
+    url: '/api/offair/slates/{variant}';
+};
+
+export type DeleteApiOffairSlatesByVariantResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiOffairSlatesByVariantData = {
+    body?: never;
+    path: {
+        variant: string;
+    };
+    query?: never;
+    url: '/api/offair/slates/{variant}';
+};
+
+export type PostApiOffairSlatesByVariantResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiOffairSlatesByVariantImageData = {
+    body?: never;
+    path: {
+        variant: string;
+    };
+    query?: never;
+    url: '/api/offair/slates/{variant}/image';
+};
+
+export type GetApiOffairSlatesByVariantImageResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiCommercialDetectScanData = {
+    body: {
+        path: string;
+        writeChapters?: boolean;
+        settings?: {
+            silenceDb?: number;
+            silenceMinSeconds?: number;
+            blackPixThreshold?: number;
+            blackPictureRatio?: number;
+            blackMinFrames?: number;
+            confidencePercent?: number;
+            minGapSeconds?: number;
+        };
+    };
+    path?: never;
+    query?: never;
+    url: '/api/commercial-detect/scan';
+};
+
+export type PostApiCommercialDetectScanResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type GetApiStreamSelectionProfilesData = {
     body?: never;
     path?: never;
@@ -13946,6 +14912,495 @@ export type BatchGetProgramGroupingsByExternalIdsResponses = {
 
 export type BatchGetProgramGroupingsByExternalIdsResponse = BatchGetProgramGroupingsByExternalIdsResponses[keyof BatchGetProgramGroupingsByExternalIdsResponses];
 
+export type GetApiDebugJellyfinLibrariesData = {
+    body?: never;
+    path?: never;
+    query: {
+        userId?: string;
+        uri: string;
+        apiKey: string;
+    };
+    url: '/api/debug/jellyfin/libraries';
+};
+
+export type GetApiDebugJellyfinLibrariesResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugJellyfinLibraryItemsData = {
+    body?: never;
+    path?: never;
+    query: {
+        uri: string;
+        parentId?: string | null;
+        offset?: number;
+        limit?: number;
+        apiKey: string;
+    };
+    url: '/api/debug/jellyfin/library/items';
+};
+
+export type GetApiDebugJellyfinLibraryItemsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugJellyfinMatchProgramByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/debug/jellyfin/match_program/{id}';
+};
+
+export type GetApiDebugJellyfinMatchProgramByIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugJellyfinByLibraryIdEnumerateData = {
+    body?: never;
+    path: {
+        libraryId: string;
+    };
+    query?: never;
+    url: '/api/debug/jellyfin/{libraryId}/enumerate';
+};
+
+export type GetApiDebugJellyfinByLibraryIdEnumerateResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugStreamsOfflineData = {
+    body?: never;
+    path?: never;
+    query?: {
+        duration?: number;
+    };
+    url: '/api/debug/streams/offline';
+};
+
+export type GetApiDebugStreamsOfflineResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugStreamsErrorData = {
+    body?: never;
+    path?: never;
+    query?: {
+        channelId?: string | number;
+    };
+    url: '/api/debug/streams/error';
+};
+
+export type GetApiDebugStreamsErrorResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugStreamsRandomData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/streams/random';
+};
+
+export type GetApiDebugStreamsRandomResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugStreamsProgramsByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        start?: 'random' | number;
+    };
+    url: '/api/debug/streams/programs/{id}';
+};
+
+export type GetApiDebugStreamsProgramsByIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugFfmpegProbeData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/debug/ffmpeg/probe';
+};
+
+export type GetApiDebugFfmpegProbeResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugFfmpegCapabilitiesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/ffmpeg/capabilities';
+};
+
+export type GetApiDebugFfmpegCapabilitiesResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugPlexByMediaSourceIdByPlexItemIdData = {
+    body?: never;
+    path: {
+        mediaSourceId: string;
+        plexItemId: string;
+    };
+    query?: never;
+    url: '/api/debug/plex/{mediaSourceId}/{plexItemId}';
+};
+
+export type GetApiDebugPlexByMediaSourceIdByPlexItemIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugHeapData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/heap';
+};
+
+export type GetApiDebugHeapResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugLogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        level?: 'silent' | 'fatal' | 'error' | 'warn' | 'info' | 'http' | 'debug' | 'http_out' | 'trace';
+        log?: string;
+    };
+    url: '/api/debug/log';
+};
+
+export type GetApiDebugLogResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugHelpersPlayingAtData = {
+    body?: never;
+    path?: never;
+    query: {
+        channelId: number | string;
+        ts?: number;
+    };
+    url: '/api/debug/helpers/playing_at';
+};
+
+export type GetApiDebugHelpersPlayingAtResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugHelpersCreateGuideData = {
+    body?: never;
+    path?: never;
+    query: {
+        channelId: string;
+        live: boolean | 'true' | 'false' | number;
+        startTime?: number;
+        endTime?: number;
+    };
+    url: '/api/debug/helpers/create_guide';
+};
+
+export type GetApiDebugHelpersCreateGuideResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugHelpersChannelsByIdBuildGuideData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        from: number;
+        to: number;
+    };
+    url: '/api/debug/helpers/channels/{id}/build_guide';
+};
+
+export type GetApiDebugHelpersChannelsByIdBuildGuideResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugHelpersBuildGuideData = {
+    body?: never;
+    path?: never;
+    query?: {
+        from?: unknown;
+        to?: unknown;
+        includePrograms?: boolean | 'true' | 'false' | number;
+    };
+    url: '/api/debug/helpers/build_guide';
+};
+
+export type GetApiDebugHelpersBuildGuideResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        icon?: {
+            path: string;
+            width: number;
+            duration: number;
+            position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+            useDefaultIconFallback?: boolean;
+        };
+        name: string;
+        number: number;
+        id: string;
+        programs: Array<{
+            type: 'content';
+            duration: number;
+            icon?: string;
+            id: string;
+            startOffsetMs?: number;
+            program: TerminalProgram;
+            start: number;
+            stop: number;
+            isPaused: boolean;
+            timeRemaining?: number;
+        } | {
+            type: 'custom';
+            duration: number;
+            icon?: string;
+            id: string;
+            customShowId: string;
+            index: number;
+            startOffsetMs?: number;
+            program?: {
+                type: 'content';
+                duration: number;
+                icon?: string;
+                id: string;
+                startOffsetMs?: number;
+                program: TerminalProgram;
+            };
+            start: number;
+            stop: number;
+            isPaused: boolean;
+            timeRemaining?: number;
+        } | {
+            type: 'redirect';
+            duration: number;
+            icon?: string;
+            channel: string;
+            channelNumber: number;
+            channelName: string;
+            start: number;
+            stop: number;
+            isPaused: boolean;
+            timeRemaining?: number;
+        } | {
+            type: 'flex';
+            duration: number;
+            icon?: string;
+            fillerConfig?: {
+                fillerListIds?: Array<string>;
+                fillerRepeatCooldownMs?: number;
+                fillerListCooldownOverrides?: {
+                    [key: string]: number;
+                };
+                origin?: 'flex' | 'midroll';
+            };
+            start: number;
+            stop: number;
+            isPaused: boolean;
+            timeRemaining?: number;
+            title: string;
+        }>;
+    }>;
+};
+
+export type GetApiDebugHelpersBuildGuideResponse = GetApiDebugHelpersBuildGuideResponses[keyof GetApiDebugHelpersBuildGuideResponses];
+
+export type GetApiDebugHelpersRandomFillerData = {
+    body?: never;
+    path?: never;
+    query: {
+        channelId: string;
+        live: boolean | 'true' | 'false' | number;
+        startTime?: number;
+        endTime?: number;
+        maxDuration: number;
+    };
+    url: '/api/debug/helpers/random_filler';
+};
+
+export type GetApiDebugHelpersRandomFillerResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugDbBackupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/db/backup';
+};
+
+export type GetApiDebugDbBackupResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugChannelsReloadAllLineupsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/channels/reload_all_lineups';
+};
+
+export type GetApiDebugChannelsReloadAllLineupsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugSubprocessStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/subprocess/status';
+};
+
+export type GetApiDebugSubprocessStatusResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugSubprocessRestartData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/debug/subprocess/restart';
+};
+
+export type GetApiDebugSubprocessRestartResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugMediaSourcesByMediaSourceIdScanData = {
+    body?: never;
+    path: {
+        mediaSourceId: string;
+    };
+    query?: {
+        pathFilter?: string;
+    };
+    url: '/api/debug/media_sources/{mediaSourceId}/scan';
+};
+
+export type GetApiDebugMediaSourcesByMediaSourceIdScanResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugMediaSourcesByMediaSourceIdLibrariesByLibraryIdScanData = {
+    body?: never;
+    path: {
+        mediaSourceId: string;
+        libraryId: string;
+    };
+    query?: {
+        pathFilter?: string;
+    };
+    url: '/api/debug/media_sources/{mediaSourceId}/libraries/{libraryId}/scan';
+};
+
+export type GetApiDebugMediaSourcesByMediaSourceIdLibrariesByLibraryIdScanResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetApiDebugMediaSourcesByMediaSourceIdScanCollectionsData = {
+    body?: never;
+    path: {
+        mediaSourceId: string;
+    };
+    query?: {
+        pathFilter?: string;
+    };
+    url: '/api/debug/media_sources/{mediaSourceId}/scan-collections';
+};
+
+export type GetApiDebugMediaSourcesByMediaSourceIdScanCollectionsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type GetApiVersionData = {
     body?: never;
     path?: never;
@@ -14244,6 +15699,71 @@ export type GetStreamChannelsByIdItemStreamTsData = {
 };
 
 export type GetStreamChannelsByIdItemStreamTsResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetIptvNextResolveByChannelIdData = {
+    body?: never;
+    path: {
+        channelId: string;
+    };
+    query?: never;
+    url: '/iptv/next/resolve/{channelId}';
+};
+
+export type GetIptvNextResolveByChannelIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetIptvNextSourceByChannelIdData = {
+    body?: never;
+    path: {
+        channelId: string;
+    };
+    query?: never;
+    url: '/iptv/next/source/{channelId}';
+};
+
+export type GetIptvNextSourceByChannelIdResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetIptvNextChannelByNumberM3U8Data = {
+    body?: never;
+    path: {
+        number: string;
+    };
+    query?: never;
+    url: '/iptv/next/channel/{number}.m3u8';
+};
+
+export type GetIptvNextChannelByNumberM3U8Responses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type GetIptvNextSessionByNumberBy__Data = {
+    body?: never;
+    path: {
+        number: string;
+        '*': string;
+    };
+    query?: never;
+    url: '/iptv/next/session/{number}/{*}';
+};
+
+export type GetIptvNextSessionByNumberBy__Responses = {
     /**
      * Default Response
      */

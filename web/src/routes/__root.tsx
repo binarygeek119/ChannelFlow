@@ -6,6 +6,7 @@ import { Trans } from '@lingui/react/macro';
 import { createRootRouteWithContext, redirect } from '@tanstack/react-router';
 import { zodValidator } from '@tanstack/zod-adapter';
 import { isNonEmptyString, search as tunarrSearch } from '@tunarr/shared/util';
+import { isEmpty } from 'lodash-es';
 import type { SearchRequest } from '@tunarr/types/schemas';
 import { z } from 'zod/v4';
 import { RouterLink } from '../components/base/RouterLink.tsx';
@@ -27,7 +28,10 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // Check if auth is required
     try {
       const token = localStorage.getItem('tunarr_auth_token');
-      const res = await fetch('/api/auth/status', {
+      const settings = useStore.getState().settings;
+      const backendUri = settings.backendUri;
+      const baseUrl = (isEmpty(backendUri) ? window.location.origin : backendUri).replace(/\/$/, '');
+      const res = await fetch(`${baseUrl}/api/auth/status`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {

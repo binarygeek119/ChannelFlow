@@ -165,6 +165,11 @@ export class Server {
         const authHeader = request.headers.authorization;
         const token = authHeader?.replace(/^Bearer\s+/i, '') ?? '';
         if (!validateSession(token)) {
+          const origin = request.headers.origin;
+          if (origin) {
+            reply.header('Access-Control-Allow-Origin', origin);
+            reply.header('Access-Control-Allow-Credentials', 'true');
+          }
           return reply.status(401).send({ error: 'Authentication required' });
         }
       } catch {

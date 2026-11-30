@@ -26,11 +26,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // Skip auth check for login page
     if (location.pathname === '/login') return;
     // Check if auth is required
+    const token = localStorage.getItem('tunarr_auth_token');
+    const settings = useStore.getState().settings;
+    const backendUri = settings.backendUri || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
+    const baseUrl = (isEmpty(backendUri) ? window.location.origin : backendUri).replace(/\/$/, '');
     try {
-      const token = localStorage.getItem('tunarr_auth_token');
-      const settings = useStore.getState().settings;
-      const backendUri = settings.backendUri || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
-      const baseUrl = (isEmpty(backendUri) ? window.location.origin : backendUri).replace(/\/$/, '');
       const res = await fetch(`${baseUrl}/api/auth/status`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -41,7 +41,6 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         }
       }
     } catch (e) {
-      // Re-throw redirect errors
       if (isRedirect(e)) {
         throw e;
       }

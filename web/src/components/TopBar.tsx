@@ -14,6 +14,7 @@ import {
   Button,
   IconButton,
   InputBase,
+  Menu,
   Link,
   MenuItem,
   styled,
@@ -32,6 +33,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.ts';
 import { Route } from '../routes/__root.tsx';
 import { useSettings } from '../store/settings/selectors.ts';
+import { useSystemSettings } from '../hooks/useSystemSettings.ts';
 import { RouterLink } from './base/RouterLink.tsx';
 import { StyledMenu } from './base/StyledMenu.tsx';
 import DarkModeButton from './settings/DarkModeButton.tsx';
@@ -93,6 +95,8 @@ export const TopBar = () => {
   const navigate = Route.useNavigate();
   const matches = useMatches();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+  const [dropdownAnchor, setDropdownAnchor] = useState<null | HTMLElement>(null);
+  const [dropdownType, setDropdownType] = useState<'XMLTV' | 'M3U' | null>(null);
   const mobileLinksOpen = !isNull(anchorEl);
   const copyToClipboard = useCopyToClipboard();
   const showSearchBar = useMemo(
@@ -141,6 +145,7 @@ export const TopBar = () => {
   );
 
   const settings = useSettings();
+  const { data: systemSettings } = useSystemSettings();
   const actualBackendUri = useMemo(
     () =>
       isEmpty(settings.backendUri)
@@ -148,6 +153,10 @@ export const TopBar = () => {
         : settings.backendUri,
     [settings.backendUri],
   );
+
+  const quickPin = (systemSettings as any)?.quickPin ?? {};
+  const localBase = (quickPin.localUrl as string) || actualBackendUri;
+  const publicBase = (quickPin.publicUrl as string) || actualBackendUri;
 
   const TopBarLinks = useMemo<TopBarNavItem[]>(
     () => [
@@ -267,19 +276,55 @@ export const TopBar = () => {
         ) : (
           <>
             {TopBarLinks.map((link) => {
-              return link.name === 'XMLTV' || link.name === 'M3U' ? (
-                <Button
-                  href={link.path}
-                  target="_blank"
-                  color="inherit"
-                  startIcon={link.icon}
-                  sx={{ px: 1, ml: 0.5 }}
-                  key={link.name}
-                  onClick={(e) => handleNavItemLinkClick(e, link)}
-                >
-                  {link.name}
-                </Button>
-              ) : (
+              if (link.name === 'XMLTV' || link.name === 'M3U') {
+                const type = link.name as 'XMLTV' | 'M3U';
+                const suffix = type === 'XMLTV' ? 'xmltv.xml' : 'channels.m3u';
+                const localUrl = `${localBase}/api/${suffix}`;
+                const publicUrl = `${publicBase}/api/${suffix}`;
+                return (
+                  <Box key={link.name} sx={{ display: 'inline-flex' }}>
+                    <Button
+                      color="inherit"
+                      startIcon={link.icon}
+                      sx={{ px: 1, ml: 0.5 }}
+                      onClick={(e) => {
+                        setDropdownAnchor(e.currentTarget);
+                        setDropdownType(type);
+                      }}
+                    >
+                      {link.name}
+                    </Button>
+                    <Menu
+                      anchorEl={dropdownAnchor}
+                      open={dropdownType === type && !!dropdownAnchor}
+                      onClose={() => {
+                        setDropdownAnchor(null);
+                        setDropdownType(null);
+                      }}
+                    >
+                      <MenuItem
+                        onClick={() => {
+                          copyToClipboard(localUrl, t`Copied ${type} Local URL to clipboard`).catch(console.error);
+                          setDropdownAnchor(null);
+                          setDropdownType(null);
+                        }}
+                      >
+                        {t`Local`}
+                      </MenuItem>
+                      <MenuItem
+                        onClick={() => {
+                          copyToClipboard(publicUrl, t`Copied ${type} Public URL to clipboard`).catch(console.error);
+                          setDropdownAnchor(null);
+                          setDropdownType(null);
+                        }}
+                      >
+                        {t`Public`}
+                      </MenuItem>
+                    </Menu>
+                  </Box>
+                );
+              }
+              return (
                 <Tooltip title={link.name} key={link.name}>
                   <IconButton href={link.path} target="_blank" color="inherit">
                     {link.icon}

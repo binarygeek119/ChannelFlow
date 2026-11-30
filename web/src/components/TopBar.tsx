@@ -155,8 +155,9 @@ export const TopBar = () => {
   );
 
   const quickPin = (systemSettings as any)?.quickPin ?? {};
-  const localBase = (quickPin.localUrl as string) || actualBackendUri;
-  const publicBase = (quickPin.publicUrl as string) || actualBackendUri;
+  const server = (systemSettings as any)?.server ?? {};
+  const localBase = (server.localUrl as string) || (quickPin.localUrl as string) || actualBackendUri;
+  const publicBase = (server.publicUrl as string) || (quickPin.publicUrl as string) || actualBackendUri;
 
   const TopBarLinks = useMemo<TopBarNavItem[]>(
     () => [

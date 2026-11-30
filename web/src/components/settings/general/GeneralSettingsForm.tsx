@@ -332,6 +332,44 @@ export function GeneralSettingsForm({
                 )}
               />
             </Stack>
+            <Stack direction={{ sm: 'column', md: 'row' }} gap={2}>
+              <Controller
+                control={control}
+                name="server.localUrl"
+                rules={{ validate: { isValidUrl: (s) => isValidUrl(s, true) } }}
+                render={({ field, fieldState: { error } }) => (
+                  <TextField
+                    sx={{ width: { sm: '100%', md: '50%' } }}
+                    fullWidth
+                    label={t`Local URL`}
+                    {...field}
+                    helperText={
+                      error?.type === 'isValidUrl'
+                        ? t`Must use a valid URL, or empty.`
+                        : t`Local base URL for Live TV URLs (e.g. http://192.168.1.10:8000). Used by the XMLTV/M3U dropdowns.`
+                    }
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="server.publicUrl"
+                rules={{ validate: { isValidUrl: (s) => isValidUrl(s, true) } }}
+                render={({ field, fieldState: { error } }) => (
+                  <TextField
+                    sx={{ width: { sm: '100%', md: '50%' } }}
+                    fullWidth
+                    label={t`Public URL`}
+                    {...field}
+                    helperText={
+                      error?.type === 'isValidUrl'
+                        ? t`Must use a valid URL, or empty.`
+                        : t`Public base URL for Live TV URLs (e.g. https://yourdomain.com). Used by the XMLTV/M3U dropdowns.`
+                    }
+                  />
+                )}
+              />
+            </Stack>
           </Stack>
           <Stack gap={1}>
             <Typography variant="h6" sx={{ mb: 1 }}>

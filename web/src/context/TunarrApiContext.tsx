@@ -1,5 +1,5 @@
 import { type QueryClient } from '@tanstack/react-query';
-import { isUndefined } from 'lodash-es';
+
 import { type ReactNode, createContext, useEffect } from 'react';
 import { client } from '../generated/client.gen.ts';
 import { createClient } from '../generated/client/client.gen.ts';
@@ -14,8 +14,13 @@ import { useSettings } from '../store/settings/selectors.ts';
 // do not have access to the normal hook structure and they're overall
 // pretty hacky to begin with. A better solution would be to utilize
 // suspend queries with react-query, most likely.
+const initialBackendUri = useStore.getState().settings.backendUri;
+const initialBaseUrl =
+  import.meta.env.DEV && !initialBackendUri
+    ? 'http://localhost:8000'
+    : initialBackendUri || window.location.origin;
 let apiClient = createClient({
-  baseURL: useStore.getState().settings.backendUri,
+  baseURL: initialBaseUrl,
 });
 console.log(apiClient.getConfig());
 // Gotta be careful using this... we're only exposing this
@@ -37,14 +42,14 @@ export function TunarrApiProvider({
   const { backendUri } = useSettings();
 
   useEffect(() => {
+    const resolvedUri =
+      import.meta.env.DEV && !backendUri
+        ? 'http://localhost:8000'
+        : backendUri || window.location.origin;
     // Only do this if something actually changed
-    if (
-      (backendUri.length === 0 &&
-        !isUndefined(apiClient.getConfig().baseURL)) ||
-      (backendUri.length > 0 && isUndefined(apiClient.getConfig().baseURL))
-    ) {
-      apiClient = createClient({ baseURL: backendUri });
-      client.setConfig({ baseURL: backendUri });
+    if (resolvedUri !== apiClient.getConfig().baseURL) {
+      apiClient = createClient({ baseURL: resolvedUri });
+      client.setConfig({ baseURL: resolvedUri });
     }
   }, [backendUri]);
 

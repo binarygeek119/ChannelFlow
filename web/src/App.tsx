@@ -30,8 +30,10 @@ export function Root({ children }: { children?: React.ReactNode }) {
     }
   }, [authStatus, navigate]);
 
+  const authResolved = authStatus !== undefined;
+  const isAuthenticated = authResolved && (!authStatus!.authRequired || authStatus!.authenticated);
   const { data: version } = useVersion({
-    enabled: authStatus !== undefined && (!authStatus.authRequired || authStatus.authenticated),
+    enabled: isAuthenticated,
   });
 
   const theme = useTheme();

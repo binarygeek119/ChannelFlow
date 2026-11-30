@@ -44,7 +44,6 @@ export function Root({ children }: { children?: React.ReactNode }) {
 
   // If auth is required and not authenticated, redirect to login
   if (authStatus.authRequired && !authStatus.authenticated) {
-    void navigate({ to: '/login' });
     return null;
   }
 

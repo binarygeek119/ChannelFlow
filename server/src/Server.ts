@@ -102,7 +102,7 @@ export class Server {
         .with(true, () => `all proxies`)
         .exhaustive();
       this.logger.info(
-        'Initializing Tunarr with trust proxy setting: %s',
+        'Initializing \x1b[31mChannelFlow\x1b[0m with trust proxy setting: %s',
         trustProxyString,
       );
     }
@@ -542,12 +542,12 @@ export class Server {
         });
 
       this.logger.info(
-        'Tunarr is ready! Access in your web browser at:\n%s',
+        '\x1b[31mChannelFlow\x1b[0m is ready! Access in your web browser at:\n%s',
         ipv4Interfaces.join('\n'),
       );
     } else {
       this.logger.info(
-        'Tunarr is ready! Access in your web browser at:\n%s',
+        '\x1b[31mChannelFlow\x1b[0m is ready! Access in your web browser at:\n%s',
         `http://${host}:${this.serverOptions.port}/web`,
       );
     }

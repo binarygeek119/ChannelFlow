@@ -177,7 +177,7 @@ export const TopBar = () => {
       },
       {
         name: 'GitHub',
-        path: 'https://github.com/chrisbenincasa/tunarr',
+        path: 'https://github.com/binarygeek119/ChannelFlow',
         visible: true,
         icon: <GitHub />,
       },

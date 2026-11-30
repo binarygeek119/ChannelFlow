@@ -20,7 +20,7 @@ export function ErrorPage({ error }: Props) {
   const stack = (isError(error) ? error.stack : '') ?? '';
 
   const bugReportLink = useMemo(() => {
-    const url = new URL(`https://github.com/chrisbenincasa/tunarr/issues/new`);
+    const url = new URL(`https://github.com/binarygeek119/ChannelFlow/issues/new`);
     let browserString = browser.getBrowserName();
     if (browser.getBrowserVersion()) {
       browserString += ` (${browser.getBrowserVersion()})`;
@@ -29,7 +29,6 @@ export function ErrorPage({ error }: Props) {
     if (browser.getOSVersion()) {
       osString += ` (${browser.getOSVersion()})`;
     }
-    url.searchParams.append('template', 'bug_report.yaml');
     url.searchParams.append('browser', browserString);
     url.searchParams.append('os', osString);
     url.searchParams.append('version', version?.tunarr ?? '');

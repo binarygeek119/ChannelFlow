@@ -37,8 +37,14 @@ export function Root({ children }: { children?: React.ReactNode }) {
 
   const smallViewport = useMediaQuery(theme.breakpoints.down('sm'));
 
-  // If auth is required and not authenticated, don't render the main UI
-  if (authStatus?.authRequired && !authStatus?.authenticated) {
+  // Wait for auth status before rendering
+  if (authStatus === undefined) {
+    return null;
+  }
+
+  // If auth is required and not authenticated, redirect to login
+  if (authStatus.authRequired && !authStatus.authenticated) {
+    void navigate({ to: '/login' });
     return null;
   }
 

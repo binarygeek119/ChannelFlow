@@ -7,10 +7,11 @@ export const useSettings = () => {
 
 export const useBackendUrl = () => {
   const { backendUri } = useSettings();
-  return trimEnd(
-    (isEmpty(backendUri) ? window.location.origin : backendUri).trim(),
-    '/',
-  );
+  const fallback =
+    import.meta.env.DEV && isEmpty(backendUri)
+      ? 'http://localhost:8000'
+      : window.location.origin;
+  return trimEnd((isEmpty(backendUri) ? fallback : backendUri).trim(), '/');
 };
 
 export const useChannelTableVisibilityModel = () =>

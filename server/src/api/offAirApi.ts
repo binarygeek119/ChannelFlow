@@ -42,7 +42,6 @@ async function customSlatesMap() {
 }
 
 export const offAirApi: RouterPluginAsyncCallback = async (fastify) => {
-  fastify.addContentTypeParser(/^image\/.*/, { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
   fastify.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
 
   fastify.get('/offair', { schema: { tags: ['OffAir'] } }, async (req, res) => {

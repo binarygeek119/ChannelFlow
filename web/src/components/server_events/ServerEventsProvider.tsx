@@ -18,7 +18,10 @@ type Props = {
 };
 
 export function ServerEventsProvider({ children }: Props) {
-  const { backendUri } = useSettings();
+  const { backendUri: rawBackendUri } = useSettings();
+  const backendUri =
+    rawBackendUri ||
+    (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
   const source = useRef<EventSource | null>(null);
   const listeners = useRef<Record<ServerEventListenerKey, ServerEventListener>>(
     {},

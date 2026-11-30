@@ -4,7 +4,9 @@ import useStore from './store/index.ts';
 
 export const createClientConfig: CreateClientConfig = (config) => ({
   ...config,
-  baseURL: useStore.getState().settings.backendUri,
+  baseURL:
+    useStore.getState().settings.backendUri ||
+    (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin),
 });
 
 export type TunarrApiClient = Client;

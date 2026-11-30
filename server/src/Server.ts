@@ -138,6 +138,8 @@ export class Server {
       const url = (request.url.split('?')[0] ?? '') as string;
       if (
         url.startsWith('/api/auth/') ||
+        url === '/api/system/health' ||
+        url.startsWith('/api/events') ||
         url.startsWith('/hdhr') ||
         url.startsWith('/stream') ||
         url.startsWith('/iptv') ||

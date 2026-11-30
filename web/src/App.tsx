@@ -30,7 +30,9 @@ export function Root({ children }: { children?: React.ReactNode }) {
     }
   }, [authStatus, navigate]);
 
-  const { data: version } = useVersion();
+  const { data: version } = useVersion({
+    enabled: !authStatus?.authRequired || !!authStatus?.authenticated,
+  });
 
   const theme = useTheme();
   const darkMode = useIsDarkMode();

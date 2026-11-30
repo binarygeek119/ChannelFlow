@@ -37,6 +37,11 @@ export function Root({ children }: { children?: React.ReactNode }) {
 
   const smallViewport = useMediaQuery(theme.breakpoints.down('sm'));
 
+  // If auth is required and not authenticated, don't render the main UI
+  if (authStatus?.authRequired && !authStatus?.authenticated) {
+    return null;
+  }
+
   return (
     <Box
       sx={{

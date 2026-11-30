@@ -40,6 +40,9 @@ jobs:
 
   build_and_push:
     needs: typecheck
+    permissions:
+      contents: read
+      packages: write
     runs-on: ${{ matrix.builds.os }}
     continue-on-error: true
     strategy:

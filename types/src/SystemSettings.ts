@@ -331,6 +331,20 @@ export const DefaultOffAirSettings = {
   musicLibraryId: '',
 } satisfies OffAirSettings;
 
+export const AppAuthSettingsSchema = z.object({
+  // SHA-256 hash of the app password (empty string = no password set)
+  passwordHash: z.string().default(''),
+  // Session token expiry in hours
+  sessionExpiryHours: z.number().int().min(1).max(720).default(24),
+});
+
+export type AppAuthSettings = z.infer<typeof AppAuthSettingsSchema>;
+
+export const DefaultAppAuthSettings = {
+  passwordHash: '',
+  sessionExpiryHours: 24,
+} satisfies AppAuthSettings;
+
 export const SystemSettingsSchema = z.object({
   backup: BackupSettingsSchema,
   logging: LoggingSettingsSchema,
@@ -347,6 +361,7 @@ export const SystemSettingsSchema = z.object({
   ),
   emergency: EmergencySettingsSchema.default(DefaultEmergencySettings),
   offAir: OffAirSettingsSchema.default(DefaultOffAirSettings),
+  appAuth: AppAuthSettingsSchema.default(DefaultAppAuthSettings),
 });
 
 export type SystemSettings = z.infer<typeof SystemSettingsSchema>;

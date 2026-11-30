@@ -70,7 +70,7 @@ export function ChannelPropertiesEditor() {
 
   const isChannelFormat = (str: string) => {
     // Regex to match "Channel 123" format
-    const regex = /\bChannel\s\d+\b/;
+    const regex = /\bChannel\s\d+(?:\.\d+)?\b/;
     return regex.test(str);
   };
 
@@ -81,7 +81,7 @@ export function ChannelPropertiesEditor() {
     }
 
     // Capture the existing number using a capturing group
-    const regex = /\bChannel\s(\d+)\b/;
+    const regex = /\bChannel\s(\d+(?:\.\d+)?)\b/;
     const match = regex.exec(str);
 
     if (match) {
@@ -133,6 +133,7 @@ export function ChannelPropertiesEditor() {
               </Typography>
               <NumericFormControllerText
                 name="number"
+                float={true}
                 control={control}
                 rules={{
                   required: true,
@@ -144,6 +145,7 @@ export function ChannelPropertiesEditor() {
                   fullWidth: true,
                   label: t`Channel Number`,
                   margin: 'normal',
+                  inputProps: { step: '0.1', min: '0.1' },
                 }}
               />
               <Controller

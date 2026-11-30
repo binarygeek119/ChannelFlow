@@ -44,6 +44,7 @@ import { streamApi } from './api/streamApi.js';
 import { nextIptvApi } from './api/nextApi.js';
 import { videoApiRouter } from './api/videoApi.js';
 import { createTunarrBasicAuthHook } from './util/basicAuth.js';
+import { validateSession } from './services/AuthService.js';
 import { defaultHlsOptions } from './ffmpeg/builder/constants.ts';
 import { type ServerOptions, serverOptions } from './globals.js';
 import type { IWorkerPool } from './interfaces/IWorkerPool.ts';
@@ -130,6 +131,44 @@ export class Server {
         }),
       );
     }
+
+    // App password auth (form-based login)
+    this.app.addHook('onRequest', async (request, reply) => {
+      // Skip auth for auth endpoints, HDHR, streams, static assets
+      const url = (request.url.split('?')[0] ?? '') as string;
+      if (
+        url.startsWith('/api/auth/') ||
+        url.startsWith('/hdhr') ||
+        url.startsWith('/stream') ||
+        url.startsWith('/iptv') ||
+        url.startsWith('/images') ||
+        url.startsWith('/cache') ||
+        url === '/favicon.ico' ||
+        url === '/favicon.svg' ||
+        url === '/openapi.json' ||
+        url === '/openapi.yaml' ||
+        url.startsWith('/web') ||
+        url === '/'
+      ) {
+        return;
+      }
+
+      // Check if app password is set
+      try {
+        const settings = this.serverContext.settings.systemSettings();
+        const hash = (settings as any).appAuth?.passwordHash ?? '';
+        if (!hash) return; // No password set, allow
+
+        // Check session token
+        const authHeader = request.headers.authorization;
+        const token = authHeader?.replace(/^Bearer\s+/i, '') ?? '';
+        if (!validateSession(token)) {
+          return reply.status(401).send({ error: 'Authentication required' });
+        }
+      } catch {
+        // If settings not available yet, allow
+      }
+    });
 
     if (serverOptions().printRoutes) {
       await this.app.register(

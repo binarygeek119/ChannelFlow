@@ -15,6 +15,7 @@ import type {
 } from '@tunarr/types';
 import {
   DefaultAiSettings,
+  DefaultAppAuthSettings,
   DefaultCommercialBrainzSettings,
   DefaultEmergencySettings,
   DefaultNewsSettings,
@@ -159,6 +160,7 @@ export const defaultSettings = (dbBasePath: string): SettingsFile => ({
     commercialBrainz: DefaultCommercialBrainzSettings,
     emergency: DefaultEmergencySettings,
     offAir: DefaultOffAirSettings,
+    appAuth: DefaultAppAuthSettings,
   },
   featureFlags: FeatureFlagsSchema.parse({}),
   pendingOperations: PendingOperationsSchema.parse({}),

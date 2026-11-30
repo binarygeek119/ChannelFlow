@@ -78,6 +78,11 @@ export function SettingsLayout({ currentTab = '/general' }: Props) {
               value="/offair"
               to="/settings/offair"
             />
+            <RouterTabLink
+              label={t`App Password`}
+              value="/apppassword"
+              to="/settings/apppassword"
+            />
           </Tabs>
         </Box>
 

@@ -32,6 +32,7 @@ const PRESETS: Preset[] = [
   { id: 'channelflow-rap', legacy: 313.0, subchannel: 312.2, name: 'Rap On Tap', category: 'Music Videos', description: 'Rap and hip hop music videos', logo: 'logos/Music Videos Channels/Rap-On-Tap.png' },
   { id: 'channelflow-music-video', legacy: 314.0, subchannel: 312.3, name: 'HeadPhone Jack', category: 'Music Videos', description: 'All other music videos', logo: 'logos/Music Videos Channels/HeadPhone_Jack.png' },
   { id: 'channelflow-weatherstar', legacy: 124.0, subchannel: 119.6, name: 'WeatherStar 4000+', category: 'TV Shows', description: 'Live WeatherStar 4000+ weather channel', logo: 'logos/Weather/WeatherStar4000.png' },
+  { id: 'channelflow-flowwire', legacy: 139.0, subchannel: 124.5, name: 'FlowWire News', category: 'News', description: 'FlowWire news channel with headlines and bulletins', logo: 'logos/News/FlowWire.png' },
 ];
 
 function formatNumber(n: number): string {

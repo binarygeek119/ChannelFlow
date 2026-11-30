@@ -41,6 +41,7 @@ import { presetsApi } from './presetsApi.ts';
 import { weatherApi } from './weatherApi.ts';
 import { newsApi } from './newsApi.ts';
 import { aiApi } from './aiApi.ts';
+import { authApi } from './authApi.ts';
 import { nextSettingsApi } from './nextApi.ts';
 import { commercialBrainzApi } from './commercialBrainzApi.ts';
 import { emergencyApi } from './emergencyApi.ts';
@@ -72,6 +73,7 @@ export const apiRouter: RouterPluginAsyncCallback = async (fastify) => {
       serve: false,
       decorateReply: true,
     })
+    .register(authApi)
     .register(tasksApiRouter)
     .register(channelsApi)
     .register(nativePlaybackApi)

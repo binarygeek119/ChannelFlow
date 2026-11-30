@@ -3,7 +3,7 @@ import { TanStackRouterDevtools } from '@/dev/TanStackRouterDevtools';
 import { ErrorPage } from '@/pages/ErrorPage';
 import type { RouterContext } from '@/types/RouterContext';
 import { Trans } from '@lingui/react/macro';
-import { createRootRouteWithContext } from '@tanstack/react-router';
+import { createRootRouteWithContext, redirect } from '@tanstack/react-router';
 import { zodValidator } from '@tanstack/zod-adapter';
 import { isNonEmptyString, search as tunarrSearch } from '@tunarr/shared/util';
 import type { SearchRequest } from '@tunarr/types/schemas';
@@ -21,6 +21,29 @@ export type RootSearchQueryParams = z.infer<typeof searchQuerySchema>;
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   validateSearch: zodValidator(searchQuerySchema),
+  beforeLoad: async ({ location }) => {
+    // Skip auth check for login page
+    if (location.pathname === '/login') return;
+    // Check if auth is required
+    try {
+      const token = localStorage.getItem('tunarr_auth_token');
+      const res = await fetch('/api/auth/status', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { authRequired: boolean; authenticated: boolean };
+        if (data.authRequired && !data.authenticated) {
+          throw redirect({ to: '/login' });
+        }
+      }
+    } catch (e) {
+      // If the error is our auth redirect, throw redirect
+      if (e instanceof Error && e.message === 'AUTH_REQUIRED') {
+        throw redirect({ to: '/login' });
+      }
+      // Otherwise ignore (server might not be ready)
+    }
+  },
   loader: async ({
     context: { queryClient },
     location: { search, pathname },

@@ -15,6 +15,7 @@ import { Route as SystemRouteImport } from './routes/system';
 import { Route as SettingsRouteImport } from './routes/settings';
 import { Route as SearchRouteImport } from './routes/search';
 import { Route as NewsRouteImport } from './routes/news';
+import { Route as LoginRouteImport } from './routes/login';
 import { Route as GuideRouteImport } from './routes/guide';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SystemIndexRouteImport } from './routes/system/index';
@@ -36,6 +37,7 @@ import { Route as SettingsFfmpegRouteImport } from './routes/settings/ffmpeg';
 import { Route as SettingsFeaturesRouteImport } from './routes/settings/features';
 import { Route as SettingsEmergencyRouteImport } from './routes/settings/emergency';
 import { Route as SettingsCommercialbrainzRouteImport } from './routes/settings/commercialbrainz';
+import { Route as SettingsApppasswordRouteImport } from './routes/settings/apppassword';
 import { Route as SettingsAiRouteImport } from './routes/settings/ai';
 import { Route as LibraryFillersRouteImport } from './routes/library/fillers';
 import { Route as LibraryCustomShowsRouteImport } from './routes/library/custom-shows';
@@ -99,6 +101,11 @@ const SearchRoute = SearchRouteImport.update({
 const NewsRoute = NewsRouteImport.update({
   id: '/news',
   path: '/news',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any);
 const GuideRoute = GuideRouteImport.update({
@@ -207,6 +214,11 @@ const SettingsCommercialbrainzRoute =
     path: '/commercialbrainz',
     getParentRoute: () => SettingsRoute,
   } as any);
+const SettingsApppasswordRoute = SettingsApppasswordRouteImport.update({
+  id: '/apppassword',
+  path: '/apppassword',
+  getParentRoute: () => SettingsRoute,
+} as any);
 const SettingsAiRoute = SettingsAiRouteImport.update({
   id: '/ai',
   path: '/ai',
@@ -401,6 +413,7 @@ const ChannelsChannelIdProgrammingAddRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
   '/guide': typeof GuideRoute;
+  '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
@@ -414,6 +427,7 @@ export interface FileRoutesByFullPath {
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
   '/settings/ai': typeof SettingsAiRoute;
+  '/settings/apppassword': typeof SettingsApppasswordRoute;
   '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
   '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
@@ -464,6 +478,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/guide': typeof GuideRoute;
+  '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
@@ -475,6 +490,7 @@ export interface FileRoutesByTo {
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
   '/settings/ai': typeof SettingsAiRoute;
+  '/settings/apppassword': typeof SettingsApppasswordRoute;
   '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
   '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
@@ -524,6 +540,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
   '/guide': typeof GuideRoute;
+  '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
@@ -537,6 +554,7 @@ export interface FileRoutesById {
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
   '/settings/ai': typeof SettingsAiRoute;
+  '/settings/apppassword': typeof SettingsApppasswordRoute;
   '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
   '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
@@ -589,6 +607,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/guide'
+    | '/login'
     | '/news'
     | '/search'
     | '/settings'
@@ -602,6 +621,7 @@ export interface FileRouteTypes {
     | '/library/custom-shows'
     | '/library/fillers'
     | '/settings/ai'
+    | '/settings/apppassword'
     | '/settings/commercialbrainz'
     | '/settings/emergency'
     | '/settings/features'
@@ -652,6 +672,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/guide'
+    | '/login'
     | '/news'
     | '/search'
     | '/settings'
@@ -663,6 +684,7 @@ export interface FileRouteTypes {
     | '/library/custom-shows'
     | '/library/fillers'
     | '/settings/ai'
+    | '/settings/apppassword'
     | '/settings/commercialbrainz'
     | '/settings/emergency'
     | '/settings/features'
@@ -711,6 +733,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/guide'
+    | '/login'
     | '/news'
     | '/search'
     | '/settings'
@@ -724,6 +747,7 @@ export interface FileRouteTypes {
     | '/library/custom-shows'
     | '/library/fillers'
     | '/settings/ai'
+    | '/settings/apppassword'
     | '/settings/commercialbrainz'
     | '/settings/emergency'
     | '/settings/features'
@@ -775,6 +799,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   GuideRoute: typeof GuideRoute;
+  LoginRoute: typeof LoginRoute;
   NewsRoute: typeof NewsRoute;
   SearchRoute: typeof SearchRoute;
   SettingsRoute: typeof SettingsRouteWithChildren;
@@ -844,6 +869,13 @@ declare module '@tanstack/react-router' {
       path: '/news';
       fullPath: '/news';
       preLoaderRoute: typeof NewsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/login': {
+      id: '/login';
+      path: '/login';
+      fullPath: '/login';
+      preLoaderRoute: typeof LoginRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/guide': {
@@ -991,6 +1023,13 @@ declare module '@tanstack/react-router' {
       path: '/commercialbrainz';
       fullPath: '/settings/commercialbrainz';
       preLoaderRoute: typeof SettingsCommercialbrainzRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    '/settings/apppassword': {
+      id: '/settings/apppassword';
+      path: '/apppassword';
+      fullPath: '/settings/apppassword';
+      preLoaderRoute: typeof SettingsApppasswordRouteImport;
       parentRoute: typeof SettingsRoute;
     };
     '/settings/ai': {
@@ -1236,6 +1275,7 @@ declare module '@tanstack/react-router' {
 
 interface SettingsRouteChildren {
   SettingsAiRoute: typeof SettingsAiRoute;
+  SettingsApppasswordRoute: typeof SettingsApppasswordRoute;
   SettingsCommercialbrainzRoute: typeof SettingsCommercialbrainzRoute;
   SettingsEmergencyRoute: typeof SettingsEmergencyRoute;
   SettingsFeaturesRoute: typeof SettingsFeaturesRoute;
@@ -1253,6 +1293,7 @@ interface SettingsRouteChildren {
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAiRoute: SettingsAiRoute,
+  SettingsApppasswordRoute: SettingsApppasswordRoute,
   SettingsCommercialbrainzRoute: SettingsCommercialbrainzRoute,
   SettingsEmergencyRoute: SettingsEmergencyRoute,
   SettingsFeaturesRoute: SettingsFeaturesRoute,
@@ -1390,6 +1431,7 @@ const LibraryFillersNewRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   GuideRoute: GuideRoute,
+  LoginRoute: LoginRoute,
   NewsRoute: NewsRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRouteWithChildren,

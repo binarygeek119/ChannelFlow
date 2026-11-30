@@ -1,13 +1,16 @@
 import type { router } from '@/router.ts';
 import { t } from '@lingui/core/macro';
 import {
+  Audiotrack,
   Cloud,
   Computer,
   Delete,
   Home,
+  Info,
   Newspaper,
   Preview,
   Psychology,
+  PushPin,
   Settings,
   SettingsRemote,
   Storage as StorageIcon,
@@ -116,6 +119,21 @@ export const useNavItems = () => {
         name: t`News`,
         path: '/news' as NavItem['path'],
         icon: <Newspaper />,
+      },
+      {
+        name: t`Quick Pin`,
+        path: '/quickpin' as NavItem['path'],
+        icon: <PushPin />,
+      },
+      {
+        name: t`CommercialBrainz`,
+        path: '/commercialbrainz' as NavItem['path'],
+        icon: <Audiotrack />,
+      },
+      {
+        name: t`Credits`,
+        path: '/credits' as NavItem['path'],
+        icon: <Info />,
       },
       {
         name: t`System`,

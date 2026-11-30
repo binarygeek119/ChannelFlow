@@ -14,9 +14,12 @@ import { Route as WeatherRouteImport } from './routes/weather';
 import { Route as SystemRouteImport } from './routes/system';
 import { Route as SettingsRouteImport } from './routes/settings';
 import { Route as SearchRouteImport } from './routes/search';
+import { Route as QuickpinRouteImport } from './routes/quickpin';
 import { Route as NewsRouteImport } from './routes/news';
 import { Route as LoginRouteImport } from './routes/login';
 import { Route as GuideRouteImport } from './routes/guide';
+import { Route as CreditsRouteImport } from './routes/credits';
+import { Route as CommercialbrainzRouteImport } from './routes/commercialbrainz';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SystemIndexRouteImport } from './routes/system/index';
 import { Route as Media_sourcesIndexRouteImport } from './routes/media_sources_/index';
@@ -98,6 +101,11 @@ const SearchRoute = SearchRouteImport.update({
   path: '/search',
   getParentRoute: () => rootRouteImport,
 } as any);
+const QuickpinRoute = QuickpinRouteImport.update({
+  id: '/quickpin',
+  path: '/quickpin',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const NewsRoute = NewsRouteImport.update({
   id: '/news',
   path: '/news',
@@ -111,6 +119,16 @@ const LoginRoute = LoginRouteImport.update({
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const CreditsRoute = CreditsRouteImport.update({
+  id: '/credits',
+  path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const CommercialbrainzRoute = CommercialbrainzRouteImport.update({
+  id: '/commercialbrainz',
+  path: '/commercialbrainz',
   getParentRoute: () => rootRouteImport,
 } as any);
 const IndexRoute = IndexRouteImport.update({
@@ -412,9 +430,12 @@ const ChannelsChannelIdProgrammingAddRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
+  '/commercialbrainz': typeof CommercialbrainzRoute;
+  '/credits': typeof CreditsRoute;
   '/guide': typeof GuideRoute;
   '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
+  '/quickpin': typeof QuickpinRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/system': typeof SystemRouteWithChildren;
@@ -477,9 +498,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
+  '/commercialbrainz': typeof CommercialbrainzRoute;
+  '/credits': typeof CreditsRoute;
   '/guide': typeof GuideRoute;
   '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
+  '/quickpin': typeof QuickpinRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/weather': typeof WeatherRoute;
@@ -539,9 +563,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
+  '/commercialbrainz': typeof CommercialbrainzRoute;
+  '/credits': typeof CreditsRoute;
   '/guide': typeof GuideRoute;
   '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
+  '/quickpin': typeof QuickpinRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/system': typeof SystemRouteWithChildren;
@@ -606,9 +633,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | '/'
+    | '/commercialbrainz'
+    | '/credits'
     | '/guide'
     | '/login'
     | '/news'
+    | '/quickpin'
     | '/search'
     | '/settings'
     | '/system'
@@ -671,9 +701,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo;
   to:
     | '/'
+    | '/commercialbrainz'
+    | '/credits'
     | '/guide'
     | '/login'
     | '/news'
+    | '/quickpin'
     | '/search'
     | '/settings'
     | '/weather'
@@ -732,9 +765,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/commercialbrainz'
+    | '/credits'
     | '/guide'
     | '/login'
     | '/news'
+    | '/quickpin'
     | '/search'
     | '/settings'
     | '/system'
@@ -798,9 +834,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  CommercialbrainzRoute: typeof CommercialbrainzRoute;
+  CreditsRoute: typeof CreditsRoute;
   GuideRoute: typeof GuideRoute;
   LoginRoute: typeof LoginRoute;
   NewsRoute: typeof NewsRoute;
+  QuickpinRoute: typeof QuickpinRoute;
   SearchRoute: typeof SearchRoute;
   SettingsRoute: typeof SettingsRouteWithChildren;
   SystemRoute: typeof SystemRouteWithChildren;
@@ -864,6 +903,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SearchRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/quickpin': {
+      id: '/quickpin';
+      path: '/quickpin';
+      fullPath: '/quickpin';
+      preLoaderRoute: typeof QuickpinRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/news': {
       id: '/news';
       path: '/news';
@@ -883,6 +929,20 @@ declare module '@tanstack/react-router' {
       path: '/guide';
       fullPath: '/guide';
       preLoaderRoute: typeof GuideRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/credits': {
+      id: '/credits';
+      path: '/credits';
+      fullPath: '/credits';
+      preLoaderRoute: typeof CreditsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/commercialbrainz': {
+      id: '/commercialbrainz';
+      path: '/commercialbrainz';
+      fullPath: '/commercialbrainz';
+      preLoaderRoute: typeof CommercialbrainzRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/': {
@@ -1430,9 +1490,12 @@ const LibraryFillersNewRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CommercialbrainzRoute: CommercialbrainzRoute,
+  CreditsRoute: CreditsRoute,
   GuideRoute: GuideRoute,
   LoginRoute: LoginRoute,
   NewsRoute: NewsRoute,
+  QuickpinRoute: QuickpinRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SystemRoute: SystemRouteWithChildren,

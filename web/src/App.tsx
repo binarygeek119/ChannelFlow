@@ -15,8 +15,20 @@ import { TopBar } from './components/TopBar.tsx';
 import { useServerEventsSnackbar } from './hooks/useServerEvents.ts';
 import { useIsDarkMode } from './hooks/useTunarrTheme.ts';
 import { useVersion } from './hooks/useVersion.tsx';
+import { useAuthStatus } from './hooks/useAuth';
+import { useNavigate } from '@tanstack/react-router';
+import { useEffect } from 'react';
 export function Root({ children }: { children?: React.ReactNode }) {
   useServerEventsSnackbar();
+
+  const navigate = useNavigate();
+  const { data: authStatus } = useAuthStatus();
+
+  useEffect(() => {
+    if (authStatus?.authRequired && !authStatus?.authenticated) {
+      void navigate({ to: '/login' });
+    }
+  }, [authStatus, navigate]);
 
   const { data: version } = useVersion();
 

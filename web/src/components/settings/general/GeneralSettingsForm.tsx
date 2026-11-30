@@ -90,7 +90,7 @@ const LogCategorySelectInputs = [
 
 const getBaseFormValues = (
   settings: SettingsStateInternal,
-  systemSettings: SystemSettings,
+  systemSettings: Pick<SystemSettings, 'backup' | 'logging' | 'server'>,
 ): GeneralSettingsFormData => ({
   backendUri: settings.backendUri,
   logLevel: systemSettings.logging.useEnvVarLevel
@@ -116,7 +116,7 @@ const getBaseFormValues = (
 
 function getDefaultFormValues(
   settings: SettingsStateInternal,
-  systemSettings: SystemSettings,
+  systemSettings: Pick<SystemSettings, 'backup' | 'logging' | 'server'>,
 ) {
   const base = getBaseFormValues(settings, systemSettings);
   base.logging.logRollConfig.maxFileSizeBytes ??= 0;
@@ -474,5 +474,5 @@ export type GeneralSettingsFormData = {
 };
 
 export type GeneralSetingsFormProps = {
-  systemSettings: SystemSettings;
+  systemSettings: Pick<SystemSettings, 'backup' | 'logging' | 'server'>;
 };

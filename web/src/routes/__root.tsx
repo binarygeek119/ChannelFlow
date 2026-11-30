@@ -29,7 +29,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     try {
       const token = localStorage.getItem('tunarr_auth_token');
       const settings = useStore.getState().settings;
-      const backendUri = settings.backendUri || (import.meta.env.DEV ? 'http://localhost:8000' : '');
+      const backendUri = settings.backendUri || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
       const baseUrl = (isEmpty(backendUri) ? window.location.origin : backendUri).replace(/\/$/, '');
       const res = await fetch(`${baseUrl}/api/auth/status`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},

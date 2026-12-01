@@ -161,7 +161,7 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         const ffmpegSettings = req.serverCtx.settings.ffmpegSettings();
         const ffmpegPath = (ffmpegSettings as any).ffmpegExecutablePath ?? (ffmpegSettings as any).ffmpegPath ?? 'ffmpeg';
         const wsSvc = container.get(WeatherStarStreamService);
-        const proc = wsSvc.createMpegTsStream({ ffmpegPath, channelName: channel.name });
+        const proc = await wsSvc.createMpegTsStream({ ffmpegPath, channelName: channel.name, location: (sysSettings as any).weather?.defaultLocation });
         req.raw.on('close', () => { try { proc.kill('SIGKILL'); } catch {} });
         proc.on('error', (e) => logger.error(e, 'WeatherStar mpegts error'));
         return res.type('video/mp2t').send(proc.stdout);
@@ -498,6 +498,7 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           channelId: channel.uuid,
           ffmpegPath,
           channelName: channel.name,
+          location: (sysSettings as any).weather?.defaultLocation,
         });
         // Wait briefly for playlist to appear
         for (let i = 0; i < 40; i++) {

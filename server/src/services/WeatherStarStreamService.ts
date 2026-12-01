@@ -4,6 +4,7 @@ import type { Readable } from 'node:stream';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import dayjs from 'dayjs';
 import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
 
 const logger = LoggerFactory.child({ className: 'WeatherStarStreamService' });
@@ -18,32 +19,176 @@ export function weatherStarVariant(name: string): 'ws3kp' | 'ws4kp' {
   return n.includes('3000') || n.includes('ws3') ? 'ws3kp' : 'ws4kp';
 }
 
-type HlsEntry = { dir: string; playlistPath: string; process: ChildProcessByStdio<null, Readable, Readable>; lastAccess: number };
+type WeatherData = {
+  location: string;
+  currentTemp?: number;
+  currentCode?: number;
+  humidity?: number;
+  wind?: number;
+  todayHigh?: number;
+  todayLow?: number;
+  hourly: Array<{ time: string; temp?: number; code?: number; precip?: number }>;
+  daily: Array<{ date: string; max?: number; min?: number; code?: number }>;
+};
+
+type HlsEntry = {
+  dir: string;
+  playlistPath: string;
+  process: ChildProcessByStdio<null, Readable, Readable>;
+  lastAccess: number;
+  refreshAt: number;
+};
+
+function escDrawtext(s: string): string {
+  return s
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/%/g, '\\%')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]');
+}
+
+function weatherCodeText(code?: number): string {
+  const m: Record<number, string> = {
+    0: 'Clear', 1: 'Mostly Clear', 2: 'Partly Cloudy', 3: 'Cloudy',
+    45: 'Fog', 48: 'Rime Fog', 51: 'Light Drizzle', 53: 'Drizzle', 55: 'Heavy Drizzle',
+    61: 'Light Rain', 63: 'Rain', 65: 'Heavy Rain', 66: 'Freezing Rain', 67: 'Heavy Freezing Rain',
+    71: 'Light Snow', 73: 'Snow', 75: 'Heavy Snow', 77: 'Snow Grains',
+    80: 'Light Showers', 81: 'Showers', 82: 'Heavy Showers',
+    85: 'Snow Showers', 86: 'Heavy Snow Showers', 95: 'Thunderstorm', 96: 'T-Storm Hail', 99: 'Severe T-Storm',
+  };
+  return code == null ? 'N/A' : (m[code] ?? `Code ${code}`);
+}
+
+async function geocodeLocation(loc: string): Promise<{ lat: number; lon: number } | null> {
+  const parts = loc.split(',');
+  if (parts.length === 2) {
+    const lat = Number(parts[0]?.trim());
+    const lon = Number(parts[1]?.trim());
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+  }
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    const data = await res.json() as any;
+    const r = data?.results?.[0];
+    if (!r) return null;
+    return { lat: r.latitude, lon: r.longitude };
+  } catch { return null; }
+}
+
+async function fetchWeather(location: string): Promise<WeatherData | null> {
+  const geo = await geocodeLocation(location);
+  if (!geo) return null;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    const data = await res.json() as any;
+    const hourlyTimes: string[] = data?.hourly?.time ?? [];
+    const hourlyTemps: number[] = data?.hourly?.temperature_2m ?? [];
+    const hourlyCodes: number[] = data?.hourly?.weather_code ?? [];
+    const hourlyPrecip: number[] = data?.hourly?.precipitation_probability ?? [];
+    const dailyDates: string[] = data?.daily?.time ?? [];
+    const dailyMax: number[] = data?.daily?.temperature_2m_max ?? [];
+    const dailyMin: number[] = data?.daily?.temperature_2m_min ?? [];
+    const dailyCodes: number[] = data?.daily?.weather_code ?? [];
+    return {
+      location,
+      currentTemp: data?.current?.temperature_2m,
+      currentCode: data?.current?.weather_code,
+      humidity: data?.current?.relative_humidity_2m,
+      wind: data?.current?.wind_speed_10m,
+      todayHigh: dailyMax[0],
+      todayLow: dailyMin[0],
+      hourly: hourlyTimes.slice(0, 12).map((t, i) => ({ time: t, temp: hourlyTemps[i], code: hourlyCodes[i], precip: hourlyPrecip[i] })),
+      daily: dailyDates.slice(0, 7).map((d, i) => ({ date: d, max: dailyMax[i], min: dailyMin[i], code: dailyCodes[i] })),
+    };
+  } catch (e) {
+    logger.warn(e, 'Weather fetch failed');
+    return null;
+  }
+}
+
+function buildFilter(_w: number, _h: number, channelName: string, weather: WeatherData | null): string {
+  const variant = weatherStarVariant(channelName);
+  const title = variant === 'ws3kp' ? 'WEATHERSTAR 3000+' : 'WEATHERSTAR 4000+';
+  const now = dayjs().format('ddd MMM D  h:mm A');
+  const loc = escDrawtext(weather?.location ?? 'Unknown Location');
+  const lines: string[] = [];
+
+  // Header bar
+  lines.push(`drawbox=x=0:y=0:w=iw:h=70:color=0x003399@1:t=fill`);
+  lines.push(`drawtext=text='${escDrawtext(title)}':fontcolor=yellow:fontsize=34:x=30:y=18`);
+  lines.push(`drawtext=text='${escDrawtext(now)}':fontcolor=white:fontsize=24:x=w-tw-30:y=22`);
+  lines.push(`drawtext=text='${loc}':fontcolor=white:fontsize=28:x=30:y=86`);
+
+  if (!weather) {
+    lines.push(`drawtext=text='Weather data unavailable':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=(h-text_h)/2`);
+    return lines.join(',');
+  }
+
+  // Current conditions panel
+  const temp = weather.currentTemp != null ? `${Math.round(weather.currentTemp)}F` : 'N/A';
+  const cond = escDrawtext(weatherCodeText(weather.currentCode));
+  const hum = weather.humidity != null ? `${weather.humidity}%` : 'N/A';
+  const wind = weather.wind != null ? `${Math.round(weather.wind)} mph` : 'N/A';
+  const hi = weather.todayHigh != null ? `${Math.round(weather.todayHigh)}F` : 'N/A';
+  const lo = weather.todayLow != null ? `${Math.round(weather.todayLow)}F` : 'N/A';
+
+  lines.push(`drawbox=x=30:y=130:w=560:h=250:color=0x001a66@0.85:t=fill`);
+  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=yellow:fontsize=26:x=50:y=145`);
+  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=72:x=50:y=185`);
+  lines.push(`drawtext=text='${cond}':fontcolor=white:fontsize=30:x=50:y=270`);
+  lines.push(`drawtext=text='Humidity\\: ${escDrawtext(hum)}   Wind\\: ${escDrawtext(wind)}':fontcolor=0xdddddd:fontsize=24:x=50:y=320`);
+  lines.push(`drawtext=text='High\\: ${escDrawtext(hi)}   Low\\: ${escDrawtext(lo)}':fontcolor=0xdddddd:fontsize=24:x=50:y=350`);
+
+  // Extended forecast panel
+  lines.push(`drawbox=x=620:y=130:w=620:h=250:color=0x001a66@0.85:t=fill`);
+  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=yellow:fontsize=26:x=640:y=145`);
+  weather.daily.slice(0, 5).forEach((d, i) => {
+    const y = 190 + i * 36;
+    const day = escDrawtext(dayjs(d.date).format('ddd'));
+    const dHi = d.max != null ? `${Math.round(d.max)}` : '--';
+    const dLo = d.min != null ? `${Math.round(d.min)}` : '--';
+    const dCond = escDrawtext(weatherCodeText(d.code).slice(0, 18));
+    lines.push(`drawtext=text='${day}':fontcolor=white:fontsize=22:x=640:y=${y}`);
+    lines.push(`drawtext=text='${dHi}/${dLo}F':fontcolor=0xffdd66:fontsize=22:x=720:y=${y}`);
+    lines.push(`drawtext=text='${dCond}':fontcolor=0xdddddd:fontsize=22:x=860:y=${y}`);
+  });
+
+  // Hourly panel
+  lines.push(`drawbox=x=30:y=400:w=1210:h=250:color=0x001a66@0.85:t=fill`);
+  lines.push(`drawtext=text='HOURLY FORECAST':fontcolor=yellow:fontsize=26:x=50:y=415`);
+  weather.hourly.slice(0, 8).forEach((hr, i) => {
+    const x = 50 + i * 145;
+    const t = escDrawtext(dayjs(hr.time).format('ha'));
+    const ht = hr.temp != null ? `${Math.round(hr.temp)}F` : '--';
+    const hp = hr.precip != null ? `${hr.precip}%` : '--';
+    const hc = escDrawtext(weatherCodeText(hr.code).slice(0, 10));
+    lines.push(`drawtext=text='${t}':fontcolor=white:fontsize=20:x=${x}:y=455`);
+    lines.push(`drawtext=text='${ht}':fontcolor=0xffdd66:fontsize=22:x=${x}:y=485`);
+    lines.push(`drawtext=text='${hp}':fontcolor=0x99ccff:fontsize=18:x=${x}:y=515`);
+    lines.push(`drawtext=text='${hc}':fontcolor=0xdddddd:fontsize=16:x=${x}:y=540`);
+  });
+
+  lines.push(`drawtext=text='ChannelFlow native weather stream':fontcolor=0x888888:fontsize=16:x=w-tw-20:y=h-24`);
+  return lines.join(',');
+}
 
 @injectable()
 export class WeatherStarStreamService {
   private hlsStreams = new Map<string, HlsEntry>();
 
-  createMpegTsStream(opts: {
-    ffmpegPath: string;
-    channelName: string;
-    width?: number;
-    height?: number;
-  }): ChildProcessByStdio<null, Readable, Readable> {
+  private async buildArgs(opts: { ffmpegPath: string; channelName: string; width?: number; height?: number; output: string[]; location?: string }): Promise<string[]> {
     const w = opts.width ?? 1280;
     const h = opts.height ?? 720;
-    const variant = weatherStarVariant(opts.channelName);
-    const label = variant === 'ws3kp' ? 'WeatherStar 3000+' : 'WeatherStar 4000+';
-    const safeLabel = label.replace(/:/g, '\\:').replace(/'/g, "\\'");
-    const safeName = opts.channelName.replace(/:/g, '\\:').replace(/'/g, "\\'");
-    // Native placeholder stream: branded WeatherStar slide. Full ws3kp/ws4kp renderer to be layered in.
-    const vf = [
-      `drawtext=text='${safeLabel}':fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h-text_h)/2-40`,
-      `drawtext=text='${safeName}':fontcolor=0xcccccc:fontsize=28:x=(w-text_w)/2:y=(h-text_h)/2+20`,
-      `drawtext=text='Live weather stream initializing...':fontcolor=0xaaaaaa:fontsize=24:x=(w-text_w)/2:y=(h-text_h)/2+70`,
-    ].join(',');
-
-    const args = [
+    const settingsLoc = opts.location?.trim() || process.env.CHANNELFLOW_WEATHER_LOCATION?.trim() || 'New York, NY';
+    const weather = await fetchWeather(settingsLoc).catch(() => null);
+    const vf = buildFilter(w, h, opts.channelName, weather);
+    return [
       '-hide_banner', '-loglevel', 'warning',
       '-re',
       '-f', 'lavfi', '-i', `color=c=#0b1d3a:s=${w}x${h}:r=30`,
@@ -52,10 +197,19 @@ export class WeatherStarStreamService {
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',
       '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
       '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-      '-f', 'mpegts', 'pipe:1',
+      ...opts.output,
     ];
+  }
 
-    logger.info({ channelName: opts.channelName, variant }, 'Starting WeatherStar MPEGTS stream');
+  async createMpegTsStream(opts: {
+    ffmpegPath: string;
+    channelName: string;
+    width?: number;
+    height?: number;
+    location?: string;
+  }): Promise<ChildProcessByStdio<null, Readable, Readable>> {
+    const args = await this.buildArgs({ ...opts, output: ['-f', 'mpegts', 'pipe:1'] });
+    logger.info({ channelName: opts.channelName }, 'Starting WeatherStar MPEGTS stream');
     return spawn(opts.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   }
 
@@ -65,53 +219,38 @@ export class WeatherStarStreamService {
     channelName: string;
     width?: number;
     height?: number;
+    location?: string;
   }): Promise<HlsEntry> {
     const existing = this.hlsStreams.get(opts.channelId);
-    if (existing && existing.process.exitCode === null) {
+    if (existing && existing.process.exitCode === null && Date.now() < existing.refreshAt) {
       existing.lastAccess = Date.now();
       return existing;
     }
     if (existing) {
       this.hlsStreams.delete(opts.channelId);
+      try { existing.process.kill('SIGKILL'); } catch {}
       await fs.rm(existing.dir, { recursive: true, force: true }).catch(() => {});
     }
 
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weatherstar-hls-'));
     const playlistPath = path.join(dir, 'index.m3u8');
     const segmentPath = path.join(dir, 'seg_%05d.ts');
-    const w = opts.width ?? 1280;
-    const h = opts.height ?? 720;
-    const variant = weatherStarVariant(opts.channelName);
-    const label = variant === 'ws3kp' ? 'WeatherStar 3000+' : 'WeatherStar 4000+';
-    const safeLabel = label.replace(/:/g, '\\:').replace(/'/g, "\\'");
-    const safeName = opts.channelName.replace(/:/g, '\\:').replace(/'/g, "\\'");
-    const vf = [
-      `drawtext=text='${safeLabel}':fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h-text_h)/2-40`,
-      `drawtext=text='${safeName}':fontcolor=0xcccccc:fontsize=28:x=(w-text_w)/2:y=(h-text_h)/2+20`,
-      `drawtext=text='Live weather stream initializing...':fontcolor=0xaaaaaa:fontsize=24:x=(w-text_w)/2:y=(h-text_h)/2+70`,
-    ].join(',');
+    const args = await this.buildArgs({
+      ...opts,
+      output: [
+        '-f', 'hls',
+        '-hls_time', '4',
+        '-hls_list_size', '10',
+        '-hls_flags', 'delete_segments+append_list+omit_endlist+program_date_time',
+        '-hls_segment_filename', segmentPath,
+        playlistPath,
+      ],
+    });
 
-    const args = [
-      '-hide_banner', '-loglevel', 'warning',
-      '-re',
-      '-f', 'lavfi', '-i', `color=c=#0b1d3a:s=${w}x${h}:r=30`,
-      '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
-      '-vf', vf,
-      '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',
-      '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
-      '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-      '-f', 'hls',
-      '-hls_time', '4',
-      '-hls_list_size', '10',
-      '-hls_flags', 'delete_segments+append_list+omit_endlist+program_date_time',
-      '-hls_segment_filename', segmentPath,
-      playlistPath,
-    ];
-
-    logger.info({ channelName: opts.channelName, variant, dir }, 'Starting WeatherStar HLS stream');
+    logger.info({ channelName: opts.channelName, dir }, 'Starting WeatherStar HLS stream');
     const proc = spawn(opts.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     proc.on('exit', (code) => logger.info({ channelId: opts.channelId, code }, 'WeatherStar HLS ffmpeg exited'));
-    const entry: HlsEntry = { dir, playlistPath, process: proc, lastAccess: Date.now() };
+    const entry: HlsEntry = { dir, playlistPath, process: proc, lastAccess: Date.now(), refreshAt: Date.now() + 30 * 60_000 };
     this.hlsStreams.set(opts.channelId, entry);
     return entry;
   }

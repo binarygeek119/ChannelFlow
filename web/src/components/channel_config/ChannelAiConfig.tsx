@@ -101,6 +101,19 @@ export default function ChannelAiConfig() {
           <TextField label="Tags (comma-separated)" size="small" value={listToCsv(field.value)} onChange={(e) => field.onChange(csvToList(e.target.value))} />
         )}
       />
+      <Controller
+        control={control}
+        name={'aiConfig.releaseYears' as any}
+        render={({ field }) => (
+          <TextField
+            label="Release Years"
+            size="small"
+            value={field.value ?? ''}
+            onChange={(e) => field.onChange(e.target.value)}
+            helperText="Examples: 1987, 1988, 1989 or 1980-1990. Matches movie release year or first episode release year."
+          />
+        )}
+      />
 
       <Controller
         control={control}

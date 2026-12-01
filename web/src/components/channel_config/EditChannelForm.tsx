@@ -103,6 +103,7 @@ function getDefaultFormValues(channel: Channel): DeepRequired<SaveableChannel> {
       sourceRestrictionKinds: [],
       timeOfDayBlocks: [],
       rerunDetection: true,
+      releaseYears: '',
     },
   };
 }

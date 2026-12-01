@@ -186,6 +186,7 @@ export const ChannelAiConfigSchema = z.object({
   sourceRestrictionKinds: z.array(z.string()).default([]),
   timeOfDayBlocks: z.array(ChannelAiTimeOfDayBlockSchema).default([]),
   rerunDetection: z.boolean().default(true),
+  releaseYears: z.string().default(''),
 });
 
 export type ChannelAiConfig = z.infer<typeof ChannelAiConfigSchema>;

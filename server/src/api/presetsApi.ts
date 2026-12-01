@@ -43,7 +43,64 @@ function presetNumber(p: Preset, mode: string): number {
   return mode === 'modern' ? p.subchannel : p.legacy;
 }
 
-function defaultNewChannel(num: number, name: string, transcodeConfigId: string, iconPath: string): SaveableChannel {
+function presetAiConfig(presetId: string): SaveableChannel['aiConfig'] {
+  const base = {
+    enabled: false,
+    kinds: ['movie', 'series', 'episode'],
+    genres: [] as string[],
+    tags: [] as string[],
+    horizonDays: 7,
+    slotMinutes: 30,
+    specialEntries: [],
+    openSwimAlternation: false,
+    alternationBlockHours: 2,
+    alternationKindsA: ['movie'],
+    alternationKindsB: ['series', 'episode'],
+    sourceRestrictionKinds: [] as string[],
+    timeOfDayBlocks: [],
+    rerunDetection: true,
+    releaseYears: '',
+  };
+
+  switch (presetId) {
+    case 'channelflow-flashback':
+      return { ...base, releaseYears: '1970-2009' };
+    case 'channelflow-retro':
+      return { ...base, releaseYears: '1910-1969' };
+    case 'channelflow-open-swim':
+      return { ...base, kinds: ['series', 'episode', 'movie'], tags: ['kids', 'animation'] };
+    case 'channelflow-reality':
+      return { ...base, genres: ['reality'] };
+    case 'channelflow-crime':
+      return { ...base, genres: ['crime'], tags: ['cop', 'police'] };
+    case 'channelflow-comedy':
+      return { ...base, genres: ['comedy'] };
+    case 'channelflow-game-shows':
+      return { ...base, genres: ['game show'], kinds: ['series', 'episode'] };
+    case 'channelflow-education':
+      return { ...base, genres: ['documentary', 'educational'] };
+    case 'channelflow-creature':
+      return { ...base, genres: ['horror', 'science fiction'], tags: ['creature', 'monster'] };
+    case 'channelflow-hero':
+      return { ...base, tags: ['hero', 'superhero'] };
+    case 'channelflow-funny':
+      return { ...base, genres: ['comedy'], tags: ['stand-up'] };
+    case 'channelflow-parody':
+      return { ...base, kinds: ['music_video'], tags: ['parody'] };
+    case 'channelflow-rap':
+      return { ...base, kinds: ['music_video'], genres: ['rap', 'hip hop'] };
+    case 'channelflow-music-video':
+      return { ...base, kinds: ['music_video'] };
+    case 'channelflow-flowwire':
+    case 'channelflow-past-tense-news':
+    case 'channelflow-weatherstar':
+    case 'channelflow-youtube':
+    default:
+      return base;
+  }
+}
+
+function defaultNewChannel(num: number, name: string, transcodeConfigId: string, iconPath: string, presetId?: string): SaveableChannel {
   return {
     id: v4(),
     name,
@@ -81,6 +138,7 @@ function defaultNewChannel(num: number, name: string, transcodeConfigId: string,
     streamMode: 'hls',
     transcodeConfigId,
     subtitlesEnabled: false,
+    aiConfig: presetId ? presetAiConfig(presetId) : presetAiConfig('default'),
   };
 }
 
@@ -194,6 +252,7 @@ export const presetsApi: RouterPluginAsyncCallback = async (fastify) => {
         presetName,
         defaultConfig.uuid,
         `/web/${presetLogo}`,
+        preset.id,
       );
       await req.serverCtx.channelDB.saveChannel(channel);
       await req.serverCtx.m3uService.regenerateCache();

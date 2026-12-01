@@ -103,7 +103,7 @@ export abstract class BaseApiClient<
         Accept: 'application/json',
         ...(options.extraHeaders ?? {}),
       },
-      timeout: 60_000,
+      timeout: 180_000,
       ...outboundRequestGuard,
     });
 
@@ -290,7 +290,9 @@ export abstract class BaseApiClient<
           status = 'unreachable';
           break;
         }
-        case 'ECONNRESET': {
+        case 'ECONNRESET':
+        case 'ECONNABORTED':
+        case 'ETIMEDOUT': {
           status = 'timeout';
           break;
         }

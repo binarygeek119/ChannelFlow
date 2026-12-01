@@ -252,13 +252,16 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       // we should be able to at least retrieve our own user.
       // Access token based auth will not have a "me" but should be able
       // to at least list all users.
+      const meReq = this.options.mediaSource.userId
+        ? this.doGet({
+            url: `/Users/${this.options.mediaSource.userId}`,
+          })
+        : this.doGet({
+            url: '/Users/Me',
+          });
+
       const [meResult, allUsersResult] = await Promise.allSettled([
-        this.doGet({
-          url: '/Users/Me',
-          params: {
-            userId: this.options.mediaSource.userId,
-          },
-        }),
+        meReq,
         this.doGet({
           url: '/Users',
         }),

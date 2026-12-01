@@ -331,8 +331,8 @@ export class NewsBulletinService {
       vcur = '[vmap]';
     }
     if (extraInputs.map != null) {
-      filters.push(`[${extraInputs.map}:v]scale=420:-1,format=rgba[mapimg]`);
-      filters.push(`${vcur}[mapimg]overlay=W-w-40:H-h-100:enable='${enable}'[vmap2]`);
+      filters.push(`[${extraInputs.map}:v]scale=700:-1,format=rgba[mapimg]`);
+      filters.push(`${vcur}[mapimg]overlay=(W-w)/2:260:enable='${enable}'[vmap2]`);
       vcur = '[vmap2]';
     }
 
@@ -357,15 +357,15 @@ export class NewsBulletinService {
     let vafter = '[vimg]';
     if (extraInputs.anchor != null) {
       // Anchor portrait on right side during story window
-      filters.push(`[${extraInputs.anchor}:v]scale=300:300:force_original_aspect_ratio=increase,crop=300:300,format=rgba[anchor]`);
-      filters.push(`${vafter}[anchor]overlay=W-w-40:120:enable='${enable}'[vanchor]`);
+      filters.push(`[${extraInputs.anchor}:v]scale=360:360:force_original_aspect_ratio=increase,crop=360:360,format=rgba[anchor]`);
+      filters.push(`${vafter}[anchor]overlay=W-w-60:260:enable='${enable}'[vanchor]`);
       vafter = '[vanchor]';
     }
     // Bars: prefer PNG overlays if available, else drawbox
     let barFilter = '';
     if (extraInputs.headline != null) {
       filters.push(`[${extraInputs.headline}:v]scale=${W}:${H},format=rgba[hbar]`);
-      barFilter += `${vafter}[hbar]overlay=0:0:enable='${enable}'[vbar1]`;
+      barFilter += `${vafter}[hbar]overlay=0:0[vbar1]`;
       vafter = '[vbar1]';
     } else {
       barFilter += `${vafter}drawbox=x=0:y=ih-176:w=iw:h=80:color=0xe11d48@0.92:t=fill:enable='${enable}'[vbar1]`;
@@ -374,7 +374,7 @@ export class NewsBulletinService {
     filters.push(barFilter);
     if (extraInputs.story != null) {
       filters.push(`[${extraInputs.story}:v]scale=${W}:${H},format=rgba[sbar]`);
-      filters.push(`${vafter}[sbar]overlay=0:0:enable='${enable}'[vbar2]`);
+      filters.push(`${vafter}[sbar]overlay=0:0[vbar2]`);
       vafter = '[vbar2]';
     } else {
       filters.push(`${vafter}drawbox=x=0:y=ih-88:w=iw:h=88:color=0x111827@0.94:t=fill:enable='${enable}'[vbar2]`);

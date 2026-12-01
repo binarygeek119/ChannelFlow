@@ -292,7 +292,7 @@ export function GeneralSettingsForm({
                     sx: {
                       width: { sm: '100%', md: '50%' },
                     },
-                    helperText: t`Select the port the Tunarr server will listen on. This requires a server restart to take effect.`,
+                    helperText: t`Select the port the ChannelFlow server will listen on. This requires a server restart to take effect.`,
                   }}
                 />
               )}
@@ -326,7 +326,7 @@ export function GeneralSettingsForm({
                     helperText={
                       error?.type === 'isValidUrl'
                         ? t`Must use a valid URL, or empty.`
-                        : t`Set the host of your Tunarr backend. When empty, the web UI will use the current host/port to communicate with the backend.`
+                        : t`Set the host of your ChannelFlow backend. When empty, the web UI will use the current host/port to communicate with the backend.`
                     }
                   />
                 )}
@@ -405,7 +405,7 @@ export function GeneralSettingsForm({
                   />
                   <FormHelperText>
                     <Trans>
-                      Set the log level for the Tunarr server.
+                      Set the log level for the ChannelFlow server.
                       <br />
                       Selecting <strong>"Use environment settings"</strong> will
                       instruct the server to use the <code>LOG_LEVEL</code>{' '}

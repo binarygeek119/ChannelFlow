@@ -42,7 +42,7 @@ export const useVersion = (
           </strong>
           <br />
           <Trans>
-            The loaded version of the Tunarr UI does not match the server.
+            The loaded version of the ChannelFlow UI does not match the server.
             Reload the browser to get the latest. If this message persists,
             clear your browser cache and reload.
           </Trans>

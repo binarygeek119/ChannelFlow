@@ -438,7 +438,7 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
                     <TableBody>
                       <TableRow>
                         <TableCell>
-                          <strong>Tunarr</strong>
+                          <strong>ChannelFlow</strong>
                         </TableCell>
                         <TableCell>{result.systemInfo.tunarrVersion}</TableCell>
                       </TableRow>

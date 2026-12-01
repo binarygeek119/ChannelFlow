@@ -3592,8 +3592,8 @@ msgid "Select Shows to Remove"
 msgstr "Select Shows to Remove"
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Select the port the Tunarr server will listen on. This requires a server restart to take effect."
-msgstr "Select the port the Tunarr server will listen on. This requires a server restart to take effect."
+msgid "Select the port the ChannelFlow server will listen on. This requires a server restart to take effect."
+msgstr "Select the port the ChannelFlow server will listen on. This requires a server restart to take effect."
 
 #: src/pages/system/TroubleshootPage.tsx
 msgid "Selected Audio"
@@ -3626,12 +3626,12 @@ msgid "Set by environment variable"
 msgstr "Set by environment variable"
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Set the host of your Tunarr backend. When empty, the web UI will use the current host/port to communicate with the backend."
-msgstr "Set the host of your Tunarr backend. When empty, the web UI will use the current host/port to communicate with the backend."
+msgid "Set the host of your ChannelFlow backend. When empty, the web UI will use the current host/port to communicate with the backend."
+msgstr "Set the host of your ChannelFlow backend. When empty, the web UI will use the current host/port to communicate with the backend."
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Set the log level for the Tunarr server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
-msgstr "Set the log level for the Tunarr server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
+msgid "Set the log level for the ChannelFlow server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
+msgstr "Set the log level for the ChannelFlow server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
 
 #: src/components/settings/general/BackupForm.tsx
 msgid "Set to 0 to never delete backups"
@@ -4032,8 +4032,8 @@ msgid "The image will be rendered at its actual size without any scaling applied
 msgstr "The image will be rendered at its actual size without any scaling applied."
 
 #: src/hooks/useVersion.tsx
-msgid "The loaded version of the Tunarr UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
-msgstr "The loaded version of the Tunarr UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
+msgid "The loaded version of the ChannelFlow UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
+msgstr "The loaded version of the ChannelFlow UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
 
 #: src/components/UnavailableLibraryIndicator.tsx
 msgid "The media server stopped reporting this library on {since}. Its programs and channel schedules are preserved. Tunarr will not scan it until the server reports it again."

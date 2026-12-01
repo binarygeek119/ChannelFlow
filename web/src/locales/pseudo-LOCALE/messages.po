@@ -3590,7 +3590,7 @@ msgid "Select Shows to Remove"
 msgstr ""
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Select the port the Tunarr server will listen on. This requires a server restart to take effect."
+msgid "Select the port the ChannelFlow server will listen on. This requires a server restart to take effect."
 msgstr ""
 
 #: src/pages/system/TroubleshootPage.tsx
@@ -3624,11 +3624,11 @@ msgid "Set by environment variable"
 msgstr ""
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Set the host of your Tunarr backend. When empty, the web UI will use the current host/port to communicate with the backend."
+msgid "Set the host of your ChannelFlow backend. When empty, the web UI will use the current host/port to communicate with the backend."
 msgstr ""
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Set the log level for the Tunarr server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
+msgid "Set the log level for the ChannelFlow server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
 msgstr ""
 
 #: src/components/settings/general/BackupForm.tsx
@@ -4030,7 +4030,7 @@ msgid "The image will be rendered at its actual size without any scaling applied
 msgstr ""
 
 #: src/hooks/useVersion.tsx
-msgid "The loaded version of the Tunarr UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
+msgid "The loaded version of the ChannelFlow UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
 msgstr ""
 
 #: src/components/UnavailableLibraryIndicator.tsx

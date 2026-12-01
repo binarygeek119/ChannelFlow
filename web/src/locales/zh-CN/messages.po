@@ -3592,7 +3592,7 @@ msgid "Select Shows to Remove"
 msgstr "选择要移除的剧集"
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Select the port the Tunarr server will listen on. This requires a server restart to take effect."
+msgid "Select the port the ChannelFlow server will listen on. This requires a server restart to take effect."
 msgstr "选择 Tunarr 服务器监听的端口。此设置需重启服务器后才能生效。"
 
 #: src/pages/system/TroubleshootPage.tsx
@@ -3626,11 +3626,11 @@ msgid "Set by environment variable"
 msgstr "由环境变量设置"
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Set the host of your Tunarr backend. When empty, the web UI will use the current host/port to communicate with the backend."
+msgid "Set the host of your ChannelFlow backend. When empty, the web UI will use the current host/port to communicate with the backend."
 msgstr "设置 Tunarr 后端的主机地址。留空时，网页界面将使用当前的主机/端口与后端通信。"
 
 #: src/components/settings/general/GeneralSettingsForm.tsx
-msgid "Set the log level for the Tunarr server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
+msgid "Set the log level for the ChannelFlow server.<0/>Selecting <1>\"Use environment settings\"</1> will instruct the server to use the <2>LOG_LEVEL</2> environment variable, if set, or system default \"info\"."
 msgstr "设置 Tunarr 服务器的日志级别。<0/>选择<1>「使用环境设置」</1>将指示服务器使用 <2>LOG_LEVEL</2> 环境变量（若已设置），否则使用系统默认值「info」。"
 
 #: src/components/settings/general/BackupForm.tsx
@@ -4032,7 +4032,7 @@ msgid "The image will be rendered at its actual size without any scaling applied
 msgstr "图片将按实际尺寸渲染，不做任何缩放。"
 
 #: src/hooks/useVersion.tsx
-msgid "The loaded version of the Tunarr UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
+msgid "The loaded version of the ChannelFlow UI does not match the server. Reload the browser to get the latest. If this message persists, clear your browser cache and reload."
 msgstr "当前加载的 Tunarr 界面版本与服务器不匹配。请刷新浏览器以获取最新版本。若此提示持续出现，请清除浏览器缓存后重新加载。"
 
 #: src/components/UnavailableLibraryIndicator.tsx

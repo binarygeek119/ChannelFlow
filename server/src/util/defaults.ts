@@ -66,25 +66,30 @@ export function maybeMigrateLegacyTunarrData(targetDir: string): void {
     }
 
     fs.mkdirSync(path.dirname(targetDir), { recursive: true });
-    if (!fs.existsSync(targetDir)) {
-      fs.mkdirSync(targetDir, { recursive: true });
-    }
 
-    // Prefer rename when on same filesystem; fall back to copy.
-    const targetEntries = fs.existsSync(targetDir) ? fs.readdirSync(targetDir) : [];
-    if (targetEntries.length === 0) {
-      try {
-        fs.renameSync(legacyDir, targetDir);
-        console.log(`[ChannelFlow] Migrated config/data from ${legacyDir} to ${targetDir}`);
+    // If target dir exists but has no db, only migrate into it if it's effectively empty.
+    if (fs.existsSync(targetDir)) {
+      const entries = fs.readdirSync(targetDir);
+      if (entries.length === 0) {
+        fs.rmdirSync(targetDir);
+      } else {
+        // Target has files but no db.db - avoid overwriting; copy missing files only.
+        fs.cpSync(legacyDir, targetDir, { recursive: true, force: false, errorOnExist: false });
+        console.log(`[ChannelFlow] Copied legacy config/data from ${legacyDir} into existing ${targetDir}`);
         return;
-      } catch {
-        // cross-device or permission issue, fall back to copy
-        fs.mkdirSync(targetDir, { recursive: true });
       }
     }
 
-    fs.cpSync(legacyDir, targetDir, { recursive: true, force: false, errorOnExist: false });
-    console.log(`[ChannelFlow] Copied config/data from ${legacyDir} to ${targetDir}`);
+    try {
+      fs.renameSync(legacyDir, targetDir);
+      console.log(`[ChannelFlow] Migrated config/data from ${legacyDir} to ${targetDir}`);
+      return;
+    } catch {
+      // cross-device or permission issue, fall back to copy
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.cpSync(legacyDir, targetDir, { recursive: true, force: false, errorOnExist: false });
+      console.log(`[ChannelFlow] Copied config/data from ${legacyDir} to ${targetDir}`);
+    }
   } catch (err) {
     console.warn('[ChannelFlow] Failed to migrate legacy Tunarr config/data directory', err);
   }

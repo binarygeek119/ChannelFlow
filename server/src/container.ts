@@ -36,6 +36,7 @@ import { FileSystemService } from './services/FileSystemService.ts';
 import { M3uService } from './services/M3UService.ts';
 import { ChannelAiSchedulerService } from './services/ChannelAiSchedulerService.ts';
 import { MusicPackService } from './services/MusicPackService.ts';
+import { WeatherStarStreamService } from './services/WeatherStarStreamService.ts';
 import { MediaSourceLibraryRefresher } from './services/MediaSourceLibraryRefresher.js';
 import { MeilisearchService } from './services/MeilisearchService.ts';
 import { NoopWorkerPool } from './services/NoopWorkerPool.ts';
@@ -115,6 +116,7 @@ const RootModule = new ContainerModule(({ bind }) => {
   bind(M3uService).toSelf().inSingletonScope();
   bind(ChannelAiSchedulerService).toSelf().inSingletonScope();
   bind(MusicPackService).toSelf().inSingletonScope();
+  bind(WeatherStarStreamService).toSelf().inSingletonScope();
 
   container
     .bind<Factory<MediaSourceApiFactory>>(KEYS.MediaSourceApiFactory)

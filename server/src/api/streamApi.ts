@@ -17,7 +17,7 @@ import dayjs from 'dayjs';
 import type { FastifyReply } from 'fastify';
 import { isArray, isNil, isNumber, isUndefined } from 'lodash-es';
 import fs from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { format } from 'node:util';
 import { match } from 'ts-pattern';
@@ -25,6 +25,7 @@ import { v4 } from 'uuid';
 import { isNextEnabled } from '@/services/NextTranscodingService.js';
 import z from 'zod/v4';
 import { container } from '../container.ts';
+import { WeatherStarStreamService, isWeatherStarChannel } from '../services/WeatherStarStreamService.ts';
 
 // Inject X-TIMESTAMP-MAP after the WEBVTT header line so AVPlayer/IINA
 // can sync subtitle cue timestamps to the video MPEG-TS PTS clock.
@@ -156,6 +157,16 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         );
       }
 
+      if (isWeatherStarChannel(channel.name)) {
+        const ffmpegSettings = req.serverCtx.settings.ffmpegSettings();
+        const ffmpegPath = (ffmpegSettings as any).ffmpegExecutablePath ?? (ffmpegSettings as any).ffmpegPath ?? 'ffmpeg';
+        const wsSvc = container.get(WeatherStarStreamService);
+        const proc = wsSvc.createMpegTsStream({ ffmpegPath, channelName: channel.name });
+        req.raw.on('close', () => { try { proc.kill('SIGKILL'); } catch {} });
+        proc.on('error', (e) => logger.error(e, 'WeatherStar mpegts error'));
+        return res.type('video/mp2t').send(proc.stdout);
+      }
+
       const sessionResult =
         await req.serverCtx.sessionManager.getOrCreateConcatSession(
           channel.uuid,
@@ -267,6 +278,37 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           ...req.query,
         }),
       );
+    },
+  );
+
+  fastify.get(
+    '/stream/channels/:id/weatherstar/:file',
+    {
+      schema: {
+        hide: true,
+        params: z.object({
+          id: z.uuid(),
+          file: z.string(),
+        }),
+      },
+    },
+    async (req, res) => {
+      const file = basename(req.params.file);
+      if (!file.startsWith('seg_') || !file.endsWith('.ts')) {
+        return res.status(404).send();
+      }
+      const wsSvc = container.get(WeatherStarStreamService);
+      const dir = wsSvc.getHlsDir(req.params.id);
+      if (!dir) {
+        return res.status(404).send();
+      }
+      const filePath = join(dir, file);
+      try {
+        await fs.access(filePath);
+      } catch {
+        return res.status(404).send();
+      }
+      return res.type('video/mp2t').send(await fs.readFile(filePath));
     },
   );
 
@@ -443,6 +485,39 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
       // ErsatzTV-next is the default rendering pipeline.
       const sysSettings = req.serverCtx.settings.systemSettings();
       const next = sysSettings.nextTranscoding;
+      channel ??= await req.serverCtx.channelDB.getChannel(channelId);
+      if (isNil(channel)) {
+        return res.status(404).send('Channel not found.');
+      }
+
+      if (isWeatherStarChannel(channel.name)) {
+        const ffmpegSettings = req.serverCtx.settings.ffmpegSettings();
+        const ffmpegPath = (ffmpegSettings as any).ffmpegExecutablePath ?? (ffmpegSettings as any).ffmpegPath ?? 'ffmpeg';
+        const wsSvc = container.get(WeatherStarStreamService);
+        const entry = await wsSvc.getOrCreateHls({
+          channelId: channel.uuid,
+          ffmpegPath,
+          channelName: channel.name,
+        });
+        // Wait briefly for playlist to appear
+        for (let i = 0; i < 40; i++) {
+          try {
+            const st = await fs.stat(entry.playlistPath);
+            if (st.size > 0) break;
+          } catch {}
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        try {
+          let body = await fs.readFile(entry.playlistPath, 'utf8');
+          const origin = `${req.protocol}://${req.host}`;
+          body = body.replace(/^(seg_\d+\.ts)$/gm, `${origin}/stream/channels/${channel.uuid}/weatherstar/$1`);
+          return res.type('application/vnd.apple.mpegurl').send(body);
+        } catch (e) {
+          logger.error(e, 'WeatherStar HLS playlist read failed');
+          return res.status(503).send('WeatherStar stream not ready');
+        }
+      }
+
       if (next?.enabled !== false) {
         if (!isNextEnabled(next)) {
           return res

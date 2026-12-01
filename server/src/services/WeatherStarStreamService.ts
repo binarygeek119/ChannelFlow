@@ -64,27 +64,117 @@ function weatherCodeText(code?: number): string {
   return code == null ? 'N/A' : (m[code] ?? `Code ${code}`);
 }
 
-async function geocodeLocation(loc: string): Promise<{ lat: number; lon: number } | null> {
+function isUsLatLon(lat: number, lon: number): boolean {
+  return lat >= 24 && lat <= 50 && lon >= -125 && lon <= -66;
+}
+
+async function geocodeLocation(loc: string): Promise<{ lat: number; lon: number; countryCode?: string } | null> {
   const parts = loc.split(',');
   if (parts.length === 2) {
     const lat = Number(parts[0]?.trim());
     const lon = Number(parts[1]?.trim());
-    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon, countryCode: isUsLatLon(lat, lon) ? 'US' : undefined };
   }
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1`;
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1&language=en&format=json`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) return null;
     const data = await res.json() as any;
     const r = data?.results?.[0];
     if (!r) return null;
-    return { lat: r.latitude, lon: r.longitude };
+    return { lat: r.latitude, lon: r.longitude, countryCode: r.country_code?.toUpperCase() };
   } catch { return null; }
+}
+
+async function fetchNoaaJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(15000),
+    headers: { 'User-Agent': 'ChannelFlow/1.0 (channelflow weather)', Accept: 'application/geo+json,application/json' },
+  });
+  if (!res.ok) throw new Error(`NOAA HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+function noaaTempToF(v: unknown, unitCode?: string): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+  if ((unitCode ?? '').includes('degC')) return (v * 9) / 5 + 32;
+  return v;
+}
+
+function noaaShortToCode(text?: string): number | undefined {
+  const t = (text ?? '').toLowerCase();
+  if (!t) return undefined;
+  if (t.includes('thunder')) return 95;
+  if (t.includes('snow')) return 73;
+  if (t.includes('sleet') || t.includes('freezing')) return 66;
+  if (t.includes('rain') || t.includes('shower')) return 61;
+  if (t.includes('fog')) return 45;
+  if (t.includes('cloud')) return 3;
+  if (t.includes('partly')) return 2;
+  if (t.includes('mostly sunny') || t.includes('mostly clear')) return 1;
+  if (t.includes('sunny') || t.includes('clear')) return 0;
+  return undefined;
+}
+
+async function fetchNoaaWeather(location: string, geo: { lat: number; lon: number }): Promise<WeatherData | null> {
+  try {
+    const points = await fetchNoaaJson<any>(`https://api.weather.gov/points/${geo.lat.toFixed(4)},${geo.lon.toFixed(4)}`);
+    const forecastUrl = points?.properties?.forecast;
+    const hourlyUrl = points?.properties?.forecastHourly;
+    const stationsUrl = points?.properties?.observationStations;
+    const [forecast, hourly, stations] = await Promise.all([
+      forecastUrl ? fetchNoaaJson<any>(forecastUrl).catch(() => null) : null,
+      hourlyUrl ? fetchNoaaJson<any>(hourlyUrl).catch(() => null) : null,
+      stationsUrl ? fetchNoaaJson<any>(stationsUrl).catch(() => null) : null,
+    ]);
+    let observation: any = null;
+    const station = stations?.features?.[0]?.properties?.stationIdentifier;
+    if (station) observation = await fetchNoaaJson<any>(`https://api.weather.gov/stations/${station}/observations/latest`).catch(() => null);
+
+    const hourlyPeriods: any[] = hourly?.properties?.periods ?? [];
+    const dailyPeriods: any[] = forecast?.properties?.periods ?? [];
+    const dayPeriods = dailyPeriods.filter((p) => p.isDaytime);
+    const nightPeriods = dailyPeriods.filter((p) => !p.isDaytime);
+    const daily = dayPeriods.slice(0, 7).map((d, i) => ({
+      date: (d.startTime ?? '').slice(0, 10),
+      max: noaaTempToF(d.temperature, d.temperatureUnit === 'C' ? 'degC' : 'degF'),
+      min: noaaTempToF(nightPeriods[i]?.temperature, nightPeriods[i]?.temperatureUnit === 'C' ? 'degC' : 'degF'),
+      code: noaaShortToCode(d.shortForecast),
+    }));
+    const currentTemp = noaaTempToF(observation?.properties?.temperature?.value, observation?.properties?.temperature?.unitCode)
+      ?? noaaTempToF(hourlyPeriods[0]?.temperature, hourlyPeriods[0]?.temperatureUnit === 'C' ? 'degC' : 'degF');
+    const currentCode = noaaShortToCode(observation?.properties?.textDescription) ?? noaaShortToCode(hourlyPeriods[0]?.shortForecast);
+    return {
+      location,
+      currentTemp,
+      currentCode,
+      humidity: typeof observation?.properties?.relativeHumidity?.value === 'number' ? Math.round(observation.properties.relativeHumidity.value) : undefined,
+      wind: typeof observation?.properties?.windSpeed?.value === 'number' ? Math.round(observation.properties.windSpeed.value * 0.621371) : undefined,
+      todayHigh: daily[0]?.max,
+      todayLow: daily[0]?.min,
+      hourly: hourlyPeriods.slice(0, 12).map((p) => ({
+        time: p.startTime,
+        temp: noaaTempToF(p.temperature, p.temperatureUnit === 'C' ? 'degC' : 'degF'),
+        code: noaaShortToCode(p.shortForecast),
+        precip: typeof p.probabilityOfPrecipitation?.value === 'number' ? p.probabilityOfPrecipitation.value : undefined,
+      })),
+      daily,
+    };
+  } catch (e) {
+    logger.warn(e, 'NOAA weather fetch failed');
+    return null;
+  }
 }
 
 async function fetchWeather(location: string): Promise<WeatherData | null> {
   const geo = await geocodeLocation(location);
   if (!geo) return null;
+  const useNoaa = geo.countryCode === 'US' || isUsLatLon(geo.lat, geo.lon);
+  if (useNoaa) {
+    const noaa = await fetchNoaaWeather(location, geo);
+    if (noaa) return noaa;
+    logger.warn({ location }, 'NOAA failed, falling back to Open-Meteo');
+  }
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(15000) });

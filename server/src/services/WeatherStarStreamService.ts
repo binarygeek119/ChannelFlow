@@ -114,67 +114,78 @@ async function fetchWeather(location: string): Promise<WeatherData | null> {
 
 function buildFilter(_w: number, _h: number, channelName: string, weather: WeatherData | null): string {
   const variant = weatherStarVariant(channelName);
-  const title = variant === 'ws3kp' ? 'WEATHERSTAR 3000+' : 'WEATHERSTAR 4000+';
-  const now = dayjs().format('ddd MMM D  h:mm A');
+  const title = variant === 'ws3kp' ? 'WEATHERSTAR 3000' : 'WEATHERSTAR 4000+';
+  const now = dayjs().format('h:mm A');
+  const date = dayjs().format('ddd MMM D');
   const loc = escDrawtext(weather?.location ?? 'Unknown Location');
   const lines: string[] = [];
 
-  // Header bar
-  lines.push(`drawbox=x=0:y=0:w=iw:h=70:color=0x003399@1:t=fill`);
-  lines.push(`drawtext=text='${escDrawtext(title)}':fontcolor=yellow:fontsize=34:x=30:y=18`);
-  lines.push(`drawtext=text='${escDrawtext(now)}':fontcolor=white:fontsize=24:x=w-tw-30:y=22`);
-  lines.push(`drawtext=text='${loc}':fontcolor=white:fontsize=28:x=30:y=86`);
+  // Background gradient approximation
+  lines.push(`drawbox=x=0:y=0:w=iw:h=ih:color=0x0b2a5a@1:t=fill`);
+  lines.push(`drawbox=x=0:y=0:w=iw:h=90:color=0x001f5c@1:t=fill`);
+  lines.push(`drawbox=x=0:y=90:w=iw:h=6:color=0xffcc00@1:t=fill`);
+  lines.push(`drawbox=x=0:y=ih-56:w=iw:h=56:color=0x001f5c@1:t=fill`);
+  lines.push(`drawbox=x=0:y=ih-62:w=iw:h=6:color=0xffcc00@1:t=fill`);
+
+  // Header
+  lines.push(`drawtext=text='${escDrawtext(title)}':fontcolor=0xffcc00:fontsize=42:x=40:y=24:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${escDrawtext(date)}':fontcolor=white:fontsize=28:x=w-tw-260:y=18:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${escDrawtext(now)}':fontcolor=white:fontsize=28:x=w-tw-40:y=18:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${loc}':fontcolor=white:fontsize=34:x=40:y=110:font=DejaVu Sans`);
 
   if (!weather) {
-    lines.push(`drawtext=text='Weather data unavailable':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=(h-text_h)/2`);
+    lines.push(`drawtext=text='WEATHER DATA UNAVAILABLE':fontcolor=0xffcc00:fontsize=44:x=(w-text_w)/2:y=(h-text_h)/2:font=DejaVu Sans`);
     return lines.join(',');
   }
 
-  // Current conditions panel
   const temp = weather.currentTemp != null ? `${Math.round(weather.currentTemp)}F` : 'N/A';
   const cond = escDrawtext(weatherCodeText(weather.currentCode));
   const hum = weather.humidity != null ? `${weather.humidity}%` : 'N/A';
-  const wind = weather.wind != null ? `${Math.round(weather.wind)} mph` : 'N/A';
+  const wind = weather.wind != null ? `${Math.round(weather.wind)} MPH` : 'N/A';
   const hi = weather.todayHigh != null ? `${Math.round(weather.todayHigh)}F` : 'N/A';
   const lo = weather.todayLow != null ? `${Math.round(weather.todayLow)}F` : 'N/A';
 
-  lines.push(`drawbox=x=30:y=130:w=560:h=250:color=0x001a66@0.85:t=fill`);
-  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=yellow:fontsize=26:x=50:y=145`);
-  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=72:x=50:y=185`);
-  lines.push(`drawtext=text='${cond}':fontcolor=white:fontsize=30:x=50:y=270`);
-  lines.push(`drawtext=text='Humidity\\: ${escDrawtext(hum)}   Wind\\: ${escDrawtext(wind)}':fontcolor=0xdddddd:fontsize=24:x=50:y=320`);
-  lines.push(`drawtext=text='High\\: ${escDrawtext(hi)}   Low\\: ${escDrawtext(lo)}':fontcolor=0xdddddd:fontsize=24:x=50:y=350`);
+  // Current Conditions panel
+  lines.push(`drawbox=x=40:y=160:w=560:h=290:color=0x002d73@0.92:t=fill`);
+  lines.push(`drawbox=x=40:y=160:w=560:h=44:color=0xcc3300@1:t=fill`);
+  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=white:fontsize=28:x=60:y=168:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=96:x=70:y=225:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${cond}':fontcolor=0xffcc00:fontsize=34:x=70:y=330:font=DejaVu Sans`);
+  lines.push(`drawtext=text='HUMIDITY  ${escDrawtext(hum)}':fontcolor=white:fontsize=24:x=70:y=380:font=DejaVu Sans`);
+  lines.push(`drawtext=text='WIND  ${escDrawtext(wind)}':fontcolor=white:fontsize=24:x=320:y=380:font=DejaVu Sans`);
+  lines.push(`drawtext=text='HI ${escDrawtext(hi)}   LO ${escDrawtext(lo)}':fontcolor=white:fontsize=26:x=70:y=415:font=DejaVu Sans`);
 
-  // Extended forecast panel
-  lines.push(`drawbox=x=620:y=130:w=620:h=250:color=0x001a66@0.85:t=fill`);
-  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=yellow:fontsize=26:x=640:y=145`);
+  // Extended Forecast panel
+  lines.push(`drawbox=x=640:y=160:w=600:h=290:color=0x002d73@0.92:t=fill`);
+  lines.push(`drawbox=x=640:y=160:w=600:h=44:color=0xcc3300@1:t=fill`);
+  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=white:fontsize=28:x=660:y=168:font=DejaVu Sans`);
   weather.daily.slice(0, 5).forEach((d, i) => {
-    const y = 190 + i * 36;
-    const day = escDrawtext(dayjs(d.date).format('ddd'));
-    const dHi = d.max != null ? `${Math.round(d.max)}` : '--';
-    const dLo = d.min != null ? `${Math.round(d.min)}` : '--';
-    const dCond = escDrawtext(weatherCodeText(d.code).slice(0, 18));
-    lines.push(`drawtext=text='${day}':fontcolor=white:fontsize=22:x=640:y=${y}`);
-    lines.push(`drawtext=text='${dHi}/${dLo}F':fontcolor=0xffdd66:fontsize=22:x=720:y=${y}`);
-    lines.push(`drawtext=text='${dCond}':fontcolor=0xdddddd:fontsize=22:x=860:y=${y}`);
+    const y = 220 + i * 44;
+    const day = escDrawtext(dayjs(d.date).format('ddd').toUpperCase());
+    const dHi = d.max != null ? `${Math.round(d.max)}F` : '--';
+    const dLo = d.min != null ? `${Math.round(d.min)}F` : '--';
+    const dCond = escDrawtext(weatherCodeText(d.code).slice(0, 16).toUpperCase());
+    lines.push(`drawtext=text='${day}':fontcolor=0xffcc00:fontsize=24:x=660:y=${y}:font=DejaVu Sans`);
+    lines.push(`drawtext=text='${dHi}/${dLo}':fontcolor=white:fontsize=24:x=760:y=${y}:font=DejaVu Sans`);
+    lines.push(`drawtext=text='${dCond}':fontcolor=white:fontsize=22:x=900:y=${y}:font=DejaVu Sans`);
   });
 
-  // Hourly panel
-  lines.push(`drawbox=x=30:y=400:w=1210:h=250:color=0x001a66@0.85:t=fill`);
-  lines.push(`drawtext=text='HOURLY FORECAST':fontcolor=yellow:fontsize=26:x=50:y=415`);
+  // Local/Hourly Forecast panel
+  lines.push(`drawbox=x=40:y=470:w=1200:h=170:color=0x002d73@0.92:t=fill`);
+  lines.push(`drawbox=x=40:y=470:w=1200:h=44:color=0xcc3300@1:t=fill`);
+  lines.push(`drawtext=text='LOCAL FORECAST':fontcolor=white:fontsize=28:x=60:y=478:font=DejaVu Sans`);
   weather.hourly.slice(0, 8).forEach((hr, i) => {
-    const x = 50 + i * 145;
-    const t = escDrawtext(dayjs(hr.time).format('ha'));
+    const x = 60 + i * 145;
+    const t = escDrawtext(dayjs(hr.time).format('hA'));
     const ht = hr.temp != null ? `${Math.round(hr.temp)}F` : '--';
     const hp = hr.precip != null ? `${hr.precip}%` : '--';
-    const hc = escDrawtext(weatherCodeText(hr.code).slice(0, 10));
-    lines.push(`drawtext=text='${t}':fontcolor=white:fontsize=20:x=${x}:y=455`);
-    lines.push(`drawtext=text='${ht}':fontcolor=0xffdd66:fontsize=22:x=${x}:y=485`);
-    lines.push(`drawtext=text='${hp}':fontcolor=0x99ccff:fontsize=18:x=${x}:y=515`);
-    lines.push(`drawtext=text='${hc}':fontcolor=0xdddddd:fontsize=16:x=${x}:y=540`);
+    lines.push(`drawtext=text='${t}':fontcolor=0xffcc00:fontsize=22:x=${x}:y=525:font=DejaVu Sans`);
+    lines.push(`drawtext=text='${ht}':fontcolor=white:fontsize=26:x=${x}:y=555:font=DejaVu Sans`);
+    lines.push(`drawtext=text='${hp} rain':fontcolor=0x99ccff:fontsize=18:x=${x}:y=590:font=DejaVu Sans`);
   });
 
-  lines.push(`drawtext=text='ChannelFlow native weather stream':fontcolor=0x888888:fontsize=16:x=w-tw-20:y=h-24`);
+  // Bottom ticker
+  lines.push(`drawtext=text='CONDITIONS AT ${loc}   ${escDrawtext(cond)}   TEMP ${escDrawtext(temp)}':fontcolor=white:fontsize=24:x=40:y=h-40:font=DejaVu Sans`);
   return lines.join(',');
 }
 

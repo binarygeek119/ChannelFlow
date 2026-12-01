@@ -116,6 +116,53 @@ function noaaShortToCode(text?: string): number | undefined {
   return undefined;
 }
 
+function latLonToTile(lat: number, lon: number, z: number): { x: number; y: number } {
+  const latRad = (lat * Math.PI) / 180;
+  const n = 2 ** z;
+  return {
+    x: Math.floor(((lon + 180) / 360) * n),
+    y: Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n),
+  };
+}
+
+async function fetchRadarImage(lat: number, lon: number, dest: string): Promise<boolean> {
+  try {
+    const maps = await fetchNoaaJson<any>('https://api.rainviewer.com/public/weather-maps.json');
+    const frames: any[] = maps?.radar?.past ?? [];
+    const last = frames[frames.length - 1];
+    const ts = last?.time ?? last?.path;
+    if (!ts) return false;
+    const z = 7;
+    const { x, y } = latLonToTile(lat, lon, z);
+    // 2x2 tiles for a larger view
+    const tiles: Array<{ url: string; dx: number; dy: number }> = [];
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+      tiles.push({ url: `https://tilecache.rainviewer.com/v2/radar/${last.time}/256/${z}/${x + dx}/${y + dy}/4/1_1.png`, dx, dy });
+    }
+    const tmpDir = path.dirname(dest);
+    const inputs: string[] = [];
+    for (let i = 0; i < tiles.length; i++) {
+      const p = path.join(tmpDir, `radar_${i}.png`);
+      const res = await fetch(tiles[i]!.url, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) return false;
+      await fs.writeFile(p, Buffer.from(await res.arrayBuffer()));
+      inputs.push(p);
+    }
+    // composite with ffmpeg into one image
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const execFileAsync = promisify(execFile);
+    const args = ['-hide_banner', '-loglevel', 'warning', '-y'];
+    for (const p of inputs) args.push('-i', p);
+    args.push('-filter_complex', `[0:v][1:v]hstack[top];[2:v][3:v]hstack[bottom];[top][bottom]vstack,scale=1000:1000[out]`, '-map', '[out]', '-frames:v', '1', dest);
+    await execFileAsync('ffmpeg', args, { timeout: 30000 });
+    return existsSync(dest);
+  } catch (e) {
+    logger.debug(e, 'Radar fetch failed');
+    return false;
+  }
+}
+
 async function fetchNoaaWeather(location: string, geo: { lat: number; lon: number }): Promise<WeatherData | null> {
   try {
     const points = await fetchNoaaJson<any>(`https://api.weather.gov/points/${geo.lat.toFixed(4)},${geo.lon.toFixed(4)}`);
@@ -205,13 +252,13 @@ async function fetchWeather(location: string): Promise<WeatherData | null> {
   }
 }
 
-function buildFilter(_w: number, _h: number, _channelName: string, weather: WeatherData | null): string {
+function buildFilter(_w: number, _h: number, _channelName: string, weather: WeatherData | null, radarPath?: string | null): string {
   const title = 'WEATHERSTAR 4000+';
   const now = dayjs().format('h:mm A');
   const date = dayjs().format('ddd MMM D');
   const loc = escDrawtext(weather?.location ?? 'Unknown Location');
   const PAGE = 12; // seconds per page
-  const pages = 4;
+  const pages = 5;
   const cycle = PAGE * pages;
   const en = (page: number) => `:enable='lt(mod(t\\,${cycle})\\,${(page + 1) * PAGE})*gte(mod(t\\,${cycle})\\,${page * PAGE})'`;
   const lines: string[] = [];
@@ -303,6 +350,18 @@ function buildFilter(_w: number, _h: number, _channelName: string, weather: Weat
   lines.push(`drawtext=text='TONIGHT':fontcolor=0xffcc00:fontsize=30:x=100:y=520:font=DejaVu Sans${e3}`);
   lines.push(`drawtext=text='${tonightCond}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=100:y=560:font=DejaVu Sans${e3}`);
 
+  // Page 4: Local Radar
+  const e4 = en(4);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e4}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e4}`);
+  lines.push(`drawtext=text='LOCAL RADAR':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e4}`);
+  if (radarPath) {
+    lines.push(`drawtext=text='Radar image loading...':fontcolor=0xdddddd:fontsize=24:x=80:y=560:font=DejaVu Sans${e4}`);
+  } else {
+    lines.push(`drawtext=text='RADAR TEMPORARILY UNAVAILABLE':fontcolor=0xffcc00:fontsize=36:x=(w-text_w)/2:y=360:font=DejaVu Sans${e4}`);
+    lines.push(`drawtext=text='Check back shortly':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=420:font=DejaVu Sans${e4}`);
+  }
+
   // Bottom ticker always on
   lines.push(`drawtext=text='${escDrawtext(cond)}   TEMP ${escDrawtext(temp)}   WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=24:x=40:y=h-40:font=DejaVu Sans`);
   return lines.join(',');
@@ -352,24 +411,44 @@ export class WeatherStarStreamService {
     const sys = this.settingsDB.systemSettings() as any;
     const settingsLoc = opts.location?.trim() || sys.weather?.defaultLocation?.trim() || process.env.CHANNELFLOW_WEATHER_LOCATION?.trim() || 'New York, NY';
     const weather = opts.simple ? null : await fetchWeather(settingsLoc).catch(() => null);
-    const vf = opts.simple
+    let radarPath: string | null = null;
+    if (!opts.simple) {
+      const geo = await geocodeLocation(settingsLoc).catch(() => null);
+      if (geo) {
+        const rp = path.join(os.tmpdir(), `channelflow-radar-${Date.now()}.png`);
+        if (await fetchRadarImage(geo.lat, geo.lon, rp).catch(() => false)) radarPath = rp;
+      }
+    }
+    const vfBase = opts.simple
       ? `drawbox=x=0:y=0:w=iw:h=70:color=0x003399@1:t=fill,drawbox=x=30:y=130:w=1220:h=520:color=0x001a66@0.85:t=fill`
-      : buildFilter(w, h, opts.channelName, weather);
+      : buildFilter(w, h, opts.channelName, weather, radarPath);
     const music = await this.resolveMusicPath();
     const audioInput = music
       ? ['-stream_loop', '-1', '-i', music]
       : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'];
-    return [
+
+    const args: string[] = [
       '-hide_banner', '-loglevel', 'warning',
       '-re',
       '-f', 'lavfi', '-i', `color=c=#0b1d3a:s=${w}x${h}:r=30`,
       ...audioInput,
-      '-vf', vf,
+    ];
+    let radarIdx = -1;
+    if (radarPath) { args.push('-loop', '1', '-i', radarPath); radarIdx = 2; } // 0=color,1=audio,2=radar
+    if (radarIdx >= 0) {
+      const PAGE = 12, pages = 5, cycle = PAGE * pages; const e4 = `lt(mod(t\\,${cycle})\\,${5 * PAGE})*gte(mod(t\\,${cycle})\\,${4 * PAGE})`;
+      const fc = `[0:v]${vfBase}[vbase];[${radarIdx}:v]scale=920:420:force_original_aspect_ratio=decrease,pad=920:420:(ow-iw)/2:(oh-ih)/2:0x001a33@1[radar];[vbase][radar]overlay=180:210:enable='${e4}'[vout]`;
+      args.push('-filter_complex', fc, '-map', '[vout]', '-map', '1:a');
+    } else {
+      args.push('-vf', vfBase, '-map', '0:v', '-map', '1:a');
+    }
+    args.push(
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',
       '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
       '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
       ...opts.output,
-    ];
+    );
+    return args;
   }
 
   async createMpegTsStream(opts: {

@@ -70,6 +70,14 @@ export default function WeatherPage() {
     queryKey: ['weather-settings', backendUrl],
     queryFn: () => fetchWeather(backendUrl),
   });
+  const { data: musicPacksData } = useQuery({
+    queryKey: ['music-packs', backendUrl],
+    queryFn: async () => {
+      const res = await fetch(`${backendUrl}/api/music-packs`);
+      if (!res.ok) throw new Error('Failed to load music packs');
+      return (await res.json()) as { packs: Array<{ id: string; name: string; trackCount: number }> };
+    },
+  });
 
   const saveMutation = useMutation({
     mutationFn: (settings: WeatherSettings) => saveWeather(backendUrl, settings),
@@ -184,12 +192,20 @@ export default function WeatherPage() {
           </TextField>
           {settings.musicMode === 'musicPack' && (
             <TextField
-              label="Music Pack ID"
+              select
+              label="Music Pack"
               size="small"
               value={settings.musicPackId ?? ''}
               onChange={(e) => setDraft({ ...settings, musicPackId: e.target.value })}
-              helperText="Downloaded pack ID (e.g. anytime). Manage in Settings > Music Packs."
-            />
+              helperText="Only installed packs are shown. Manage in Settings > Music Packs."
+            >
+              {(musicPacksData?.packs ?? []).filter((p) => p.trackCount > 0).map((p) => (
+                <MenuItem key={p.id} value={p.id}>{p.name} ({p.trackCount} tracks)</MenuItem>
+              ))}
+              {(musicPacksData?.packs ?? []).filter((p) => p.trackCount > 0).length === 0 && (
+                <MenuItem value="" disabled>No installed music packs</MenuItem>
+              )}
+            </TextField>
           )}
           {settings.musicMode === 'mediaSource' && (
             <TextField

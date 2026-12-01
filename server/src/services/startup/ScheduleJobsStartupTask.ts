@@ -10,6 +10,7 @@ import { ScheduledTask } from '../../tasks/ScheduledTask.ts';
 import { SubtitleExtractorTask } from '../../tasks/SubtitleExtractorTask.ts';
 import { SyncCollectionsTask } from '../../tasks/SyncCollectionsTask.ts';
 import { SyncCustomShowsTask } from '../../tasks/SyncCustomShowsTask.ts';
+import { NewsBulletinGenerateTask } from '../../tasks/NewsBulletinGenerateTask.ts';
 import { UpdateXmlTvTask } from '../../tasks/UpdateXmlTvTask.ts';
 import { autoFactoryKey, KEYS } from '../../types/inject.ts';
 import { InjectLogger } from '../../util/inject.ts';
@@ -134,6 +135,22 @@ export class ScheduleJobsStartupTask extends SimpleStartupTask {
           this.settingsDB.globalMediaSourceSettings().rescanIntervalHours,
         ),
         container.get<() => SyncCustomShowsTask>(SyncCustomShowsTask.KEY),
+        undefined,
+      ),
+    );
+
+    const newsSettings = (this.settingsDB.systemSettings() as any).news ?? {};
+    const bulletinHours = String(newsSettings.bulletinTimes ?? '6,10,14,18,20,22')
+      .split(',')
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 23);
+    const newsCron = bulletinHours.length > 0 ? `0 0 ${bulletinHours.join(',')} * * *` : '0 0 6,10,14,18,20,22 * * *';
+    GlobalScheduler.scheduleTask(
+      NewsBulletinGenerateTask.name,
+      new ScheduledTask(
+        NewsBulletinGenerateTask,
+        newsCron,
+        () => container.get<NewsBulletinGenerateTask>(NewsBulletinGenerateTask),
         undefined,
       ),
     );

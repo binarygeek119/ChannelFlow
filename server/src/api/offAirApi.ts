@@ -110,9 +110,13 @@ export const offAirApi: RouterPluginAsyncCallback = async (fastify) => {
 
   fastify.get('/offair/slates/:variant/image', { schema: { tags: ['OffAir'] } }, async (req, res) => {
     const { variant } = req.params as { variant: string };
+    if (variant !== 'usa' && variant !== 'international') {
+      return res.status(400).send({ error: 'variant must be usa or international' });
+    }
     const aspect = Number((req.query as any)?.aspect ?? 0);
+    const useDefault = (req.query as any)?.default === '1' || (req.query as any)?.default === 'true';
     const custom = await customSlate(variant);
-    if (custom) {
+    if (custom && !useDefault) {
       const mime = custom.endsWith('.png') ? 'image/png' : 'image/jpeg';
       const data = await fs.readFile(custom);
       return res.type(mime).send(data);

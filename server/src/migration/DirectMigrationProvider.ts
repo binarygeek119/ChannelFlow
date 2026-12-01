@@ -251,6 +251,12 @@ export class DirectMigrationProvider implements MigrationProvider {
         migration1790271998: makeMigrationFromSqlFile(
           './sql/0052_colorful_ken_ellis.sql',
         ),
+        migration1790360000000: makeMigrationFromSqlFile(
+          './sql/0053_channel_number_real.sql',
+        ),
+        migration1790500000000: makeMigrationFromSqlFile(
+          './sql/0054_program_version_crop_detect.sql',
+        ),
       } satisfies Record<string, TunarrDatabaseMigration>,
       wrapWithTransaction,
     );

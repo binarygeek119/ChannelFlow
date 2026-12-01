@@ -18,6 +18,7 @@ import { Route as QuickpinRouteImport } from './routes/quickpin';
 import { Route as NewsRouteImport } from './routes/news';
 import { Route as LoginRouteImport } from './routes/login';
 import { Route as GuideRouteImport } from './routes/guide';
+import { Route as EmergencyRouteImport } from './routes/emergency';
 import { Route as CreditsRouteImport } from './routes/credits';
 import { Route as CommercialbrainzRouteImport } from './routes/commercialbrainz';
 import { Route as IndexRouteImport } from './routes/index';
@@ -40,6 +41,7 @@ import { Route as SettingsFfmpegRouteImport } from './routes/settings/ffmpeg';
 import { Route as SettingsFeaturesRouteImport } from './routes/settings/features';
 import { Route as SettingsEmergencyRouteImport } from './routes/settings/emergency';
 import { Route as SettingsCommercialbrainzRouteImport } from './routes/settings/commercialbrainz';
+import { Route as SettingsCommercialDetectRouteImport } from './routes/settings/commercial-detect';
 import { Route as SettingsApppasswordRouteImport } from './routes/settings/apppassword';
 import { Route as SettingsAiRouteImport } from './routes/settings/ai';
 import { Route as LibraryFillersRouteImport } from './routes/library/fillers';
@@ -119,6 +121,11 @@ const LoginRoute = LoginRouteImport.update({
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const EmergencyRoute = EmergencyRouteImport.update({
+  id: '/emergency',
+  path: '/emergency',
   getParentRoute: () => rootRouteImport,
 } as any);
 const CreditsRoute = CreditsRouteImport.update({
@@ -230,6 +237,12 @@ const SettingsCommercialbrainzRoute =
   SettingsCommercialbrainzRouteImport.update({
     id: '/commercialbrainz',
     path: '/commercialbrainz',
+    getParentRoute: () => SettingsRoute,
+  } as any);
+const SettingsCommercialDetectRoute =
+  SettingsCommercialDetectRouteImport.update({
+    id: '/commercial-detect',
+    path: '/commercial-detect',
     getParentRoute: () => SettingsRoute,
   } as any);
 const SettingsApppasswordRoute = SettingsApppasswordRouteImport.update({
@@ -432,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
   '/commercialbrainz': typeof CommercialbrainzRoute;
   '/credits': typeof CreditsRoute;
+  '/emergency': typeof EmergencyRoute;
   '/guide': typeof GuideRoute;
   '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
@@ -449,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/library/fillers': typeof LibraryFillersRoute;
   '/settings/ai': typeof SettingsAiRoute;
   '/settings/apppassword': typeof SettingsApppasswordRoute;
+  '/settings/commercial-detect': typeof SettingsCommercialDetectRoute;
   '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
   '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
@@ -500,6 +515,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/commercialbrainz': typeof CommercialbrainzRoute;
   '/credits': typeof CreditsRoute;
+  '/emergency': typeof EmergencyRoute;
   '/guide': typeof GuideRoute;
   '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
@@ -515,6 +531,7 @@ export interface FileRoutesByTo {
   '/library/fillers': typeof LibraryFillersRoute;
   '/settings/ai': typeof SettingsAiRoute;
   '/settings/apppassword': typeof SettingsApppasswordRoute;
+  '/settings/commercial-detect': typeof SettingsCommercialDetectRoute;
   '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
   '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
@@ -565,6 +582,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute;
   '/commercialbrainz': typeof CommercialbrainzRoute;
   '/credits': typeof CreditsRoute;
+  '/emergency': typeof EmergencyRoute;
   '/guide': typeof GuideRoute;
   '/login': typeof LoginRoute;
   '/news': typeof NewsRoute;
@@ -582,6 +600,7 @@ export interface FileRoutesById {
   '/library/fillers': typeof LibraryFillersRoute;
   '/settings/ai': typeof SettingsAiRoute;
   '/settings/apppassword': typeof SettingsApppasswordRoute;
+  '/settings/commercial-detect': typeof SettingsCommercialDetectRoute;
   '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
   '/settings/emergency': typeof SettingsEmergencyRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
@@ -635,6 +654,7 @@ export interface FileRouteTypes {
     | '/'
     | '/commercialbrainz'
     | '/credits'
+    | '/emergency'
     | '/guide'
     | '/login'
     | '/news'
@@ -652,6 +672,7 @@ export interface FileRouteTypes {
     | '/library/fillers'
     | '/settings/ai'
     | '/settings/apppassword'
+    | '/settings/commercial-detect'
     | '/settings/commercialbrainz'
     | '/settings/emergency'
     | '/settings/features'
@@ -703,6 +724,7 @@ export interface FileRouteTypes {
     | '/'
     | '/commercialbrainz'
     | '/credits'
+    | '/emergency'
     | '/guide'
     | '/login'
     | '/news'
@@ -718,6 +740,7 @@ export interface FileRouteTypes {
     | '/library/fillers'
     | '/settings/ai'
     | '/settings/apppassword'
+    | '/settings/commercial-detect'
     | '/settings/commercialbrainz'
     | '/settings/emergency'
     | '/settings/features'
@@ -767,6 +790,7 @@ export interface FileRouteTypes {
     | '/'
     | '/commercialbrainz'
     | '/credits'
+    | '/emergency'
     | '/guide'
     | '/login'
     | '/news'
@@ -784,6 +808,7 @@ export interface FileRouteTypes {
     | '/library/fillers'
     | '/settings/ai'
     | '/settings/apppassword'
+    | '/settings/commercial-detect'
     | '/settings/commercialbrainz'
     | '/settings/emergency'
     | '/settings/features'
@@ -836,6 +861,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   CommercialbrainzRoute: typeof CommercialbrainzRoute;
   CreditsRoute: typeof CreditsRoute;
+  EmergencyRoute: typeof EmergencyRoute;
   GuideRoute: typeof GuideRoute;
   LoginRoute: typeof LoginRoute;
   NewsRoute: typeof NewsRoute;
@@ -929,6 +955,13 @@ declare module '@tanstack/react-router' {
       path: '/guide';
       fullPath: '/guide';
       preLoaderRoute: typeof GuideRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/emergency': {
+      id: '/emergency';
+      path: '/emergency';
+      fullPath: '/emergency';
+      preLoaderRoute: typeof EmergencyRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/credits': {
@@ -1083,6 +1116,13 @@ declare module '@tanstack/react-router' {
       path: '/commercialbrainz';
       fullPath: '/settings/commercialbrainz';
       preLoaderRoute: typeof SettingsCommercialbrainzRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    '/settings/commercial-detect': {
+      id: '/settings/commercial-detect';
+      path: '/commercial-detect';
+      fullPath: '/settings/commercial-detect';
+      preLoaderRoute: typeof SettingsCommercialDetectRouteImport;
       parentRoute: typeof SettingsRoute;
     };
     '/settings/apppassword': {
@@ -1336,6 +1376,7 @@ declare module '@tanstack/react-router' {
 interface SettingsRouteChildren {
   SettingsAiRoute: typeof SettingsAiRoute;
   SettingsApppasswordRoute: typeof SettingsApppasswordRoute;
+  SettingsCommercialDetectRoute: typeof SettingsCommercialDetectRoute;
   SettingsCommercialbrainzRoute: typeof SettingsCommercialbrainzRoute;
   SettingsEmergencyRoute: typeof SettingsEmergencyRoute;
   SettingsFeaturesRoute: typeof SettingsFeaturesRoute;
@@ -1354,6 +1395,7 @@ interface SettingsRouteChildren {
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAiRoute: SettingsAiRoute,
   SettingsApppasswordRoute: SettingsApppasswordRoute,
+  SettingsCommercialDetectRoute: SettingsCommercialDetectRoute,
   SettingsCommercialbrainzRoute: SettingsCommercialbrainzRoute,
   SettingsEmergencyRoute: SettingsEmergencyRoute,
   SettingsFeaturesRoute: SettingsFeaturesRoute,
@@ -1492,6 +1534,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CommercialbrainzRoute: CommercialbrainzRoute,
   CreditsRoute: CreditsRoute,
+  EmergencyRoute: EmergencyRoute,
   GuideRoute: GuideRoute,
   LoginRoute: LoginRoute,
   NewsRoute: NewsRoute,

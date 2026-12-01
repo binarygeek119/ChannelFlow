@@ -300,6 +300,46 @@ export const DefaultCommercialBrainzSettings = {
   allowBanned: false,
 } satisfies CommercialBrainzSettings;
 
+export const MediaScannerSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+});
+
+export type MediaScannerSettings = z.infer<typeof MediaScannerSettingsSchema>;
+
+export const DefaultMediaScannerSettings = {
+  enabled: false,
+} satisfies MediaScannerSettings;
+
+export const CommercialDetectSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  writeChaptersToFiles: z.boolean().default(true),
+  applyToMovies: z.boolean().default(true),
+  applyToTvShows: z.boolean().default(true),
+  silenceDb: z.number().default(-40),
+  silenceMinSeconds: z.number().default(0.3),
+  blackPixThreshold: z.number().default(0.1),
+  blackPictureRatio: z.number().default(0.95),
+  blackMinFrames: z.number().int().default(6),
+  confidencePercent: z.number().int().default(70),
+  minGapSeconds: z.number().int().default(480),
+});
+
+export type CommercialDetectSettings = z.infer<typeof CommercialDetectSettingsSchema>;
+
+export const DefaultCommercialDetectSettings = {
+  enabled: false,
+  writeChaptersToFiles: true,
+  applyToMovies: true,
+  applyToTvShows: true,
+  silenceDb: -40,
+  silenceMinSeconds: 0.3,
+  blackPixThreshold: 0.1,
+  blackPictureRatio: 0.95,
+  blackMinFrames: 6,
+  confidencePercent: 70,
+  minGapSeconds: 480,
+} satisfies CommercialDetectSettings;
+
 export const EmergencySettingsSchema = z.object({
   alertDisplay: z.enum(['off', 'cutin', 'ticker']).default('off'),
   cutinIntervalMinutes: z.number().int().min(1).max(180).default(15),
@@ -366,6 +406,10 @@ export const SystemSettingsSchema = z.object({
   commercialBrainz: CommercialBrainzSettingsSchema.default(
     DefaultCommercialBrainzSettings,
   ),
+  commercialDetect: CommercialDetectSettingsSchema.default(
+    DefaultCommercialDetectSettings,
+  ),
+  mediaScanner: MediaScannerSettingsSchema.default(DefaultMediaScannerSettings),
   emergency: EmergencySettingsSchema.default(DefaultEmergencySettings),
   offAir: OffAirSettingsSchema.default(DefaultOffAirSettings),
   appAuth: AppAuthSettingsSchema.default(DefaultAppAuthSettings),

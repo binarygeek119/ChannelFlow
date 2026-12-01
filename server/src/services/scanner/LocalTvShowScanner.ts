@@ -49,6 +49,8 @@ import { parseReleaseDate, titleToSortTitle } from '../../util/programs.ts';
 import type { Canonicalizer } from '../Canonicalizer.ts';
 import { ImageCache } from '../ImageCache.ts';
 import { FallbackMetadataService } from '../local/FallbackMetadataService.ts';
+import { CommercialDetectService } from '../CommercialDetectService.ts';
+import { MediaScannerService } from '../MediaScannerService.ts';
 import {
   extractSeasonAndEpisodeNumber,
   extractSeasonNumberFromFolder,
@@ -95,6 +97,10 @@ export class LocalTvShowScanner extends FileSystemScanner {
     private localSubtitlesService: LocalSubtitlesService,
     @inject(FallbackMetadataService)
     private fallbackMetadataService: FallbackMetadataService,
+    @inject(CommercialDetectService)
+    private commercialDetectService: CommercialDetectService,
+    @inject(MediaScannerService)
+    private mediaScannerService: MediaScannerService,
   ) {
     super(
       ffprobeStreamDetails,
@@ -677,6 +683,15 @@ export class LocalTvShowScanner extends FileSystemScanner {
     episode.uuid = upsertResult.uuid;
 
     await this.searchService.indexEpisodes([episode]);
+
+    await this.commercialDetectService.scanFileIfEnabled(
+      fullEpisodePath,
+      'episode',
+    );
+    await this.mediaScannerService.scanFileIfEnabled(
+      fullEpisodePath,
+      upsertResult.uuid,
+    );
 
     return;
   }

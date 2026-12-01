@@ -36,6 +36,8 @@ import type { LocalMediaCanonicalizer } from '../LocalMediaCanonicalizer.ts';
 import { MeilisearchService } from '../MeilisearchService.ts';
 import { FallbackMetadataService } from '../local/FallbackMetadataService.ts';
 import { LocalSubtitlesService } from '../local/LocalSubtitlesService.ts';
+import { CommercialDetectService } from '../CommercialDetectService.ts';
+import { MediaScannerService } from '../MediaScannerService.ts';
 import type { LocalScanContext } from './FileSystemScanner.ts';
 import { FileSystemScanner } from './FileSystemScanner.ts';
 import { MediaSourceProgressService } from './MediaSourceProgressService.ts';
@@ -68,6 +70,10 @@ export class LocalMovieScanner extends FileSystemScanner {
     private localSubtitlesService: LocalSubtitlesService,
     @inject(FallbackMetadataService)
     private fallbackMetadataService: FallbackMetadataService,
+    @inject(CommercialDetectService)
+    private commercialDetectService: CommercialDetectService,
+    @inject(MediaScannerService)
+    private mediaScannerService: MediaScannerService,
   ) {
     super(
       ffprobeStreamDetails,
@@ -379,6 +385,15 @@ export class LocalMovieScanner extends FileSystemScanner {
           uuid: upsertResult.uuid,
         },
       ]);
+
+      await this.commercialDetectService.scanFileIfEnabled(
+        fullVideoFilePath,
+        'movie',
+      );
+      await this.mediaScannerService.scanFileIfEnabled(
+        fullVideoFilePath,
+        upsertResult.uuid,
+      );
 
       return Result.success(void 0);
     } catch (e) {

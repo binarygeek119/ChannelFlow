@@ -21,6 +21,11 @@ const sections: CreditSection[] = [
         <CreditLink href="https://github.com/binarygeek119/ChannelFlow">ChannelFlow</CreditLink>
       </>,
       <>
+        <CreditLink href="https://github.com/chrisbenincasa">chrisbenincasa</CreditLink> — creator of{' '}
+        <CreditLink href="https://github.com/chrisbenincasa/tunarr">Tunarr</CreditLink>, the base ChannelFlow is
+        built on
+      </>,
+      <>
         <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> —{' '}
         <CreditLink href="https://github.com/netbymatt/ws4kp">WeatherStar 4000+</CreditLink> and{' '}
         <CreditLink href="https://github.com/netbymatt/ws3kp">WeatherStar 3000+</CreditLink>

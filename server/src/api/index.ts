@@ -47,6 +47,7 @@ import { commercialBrainzApi } from './commercialBrainzApi.ts';
 import { emergencyApi } from './emergencyApi.ts';
 import { offAirApi } from './offAirApi.ts';
 import { commercialDetectApi } from './commercialDetectApi.ts';
+import { mediaScannerApi } from './mediaScannerApi.ts';
 import { SmartCollectionsApiController } from './smartCollectionsApi.ts';
 import { systemApiRouter } from './systemApi.js';
 import { tasksApiRouter } from './tasksApi.js';
@@ -102,6 +103,7 @@ export const apiRouter: RouterPluginAsyncCallback = async (fastify) => {
     .register(emergencyApi)
     .register(offAirApi)
     .register(commercialDetectApi)
+    .register(mediaScannerApi)
     .register(streamSelectionRouter)
     .register(troubleshootApiRouter)
     .register(trashApi)

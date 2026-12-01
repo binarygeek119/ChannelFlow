@@ -59,9 +59,14 @@ export function SettingsLayout({ currentTab = '/general' }: Props) {
               to="/settings/ai"
             />
             <RouterTabLink
-              label={t`Emergency`}
-              value="/emergency"
-              to="/settings/emergency"
+              label={t`CommercialBrainz`}
+              value="/commercialbrainz"
+              to="/settings/commercialbrainz"
+            />
+            <RouterTabLink
+              label={t`CommercialDetect`}
+              value="/commercial-detect"
+              to="/settings/commercial-detect"
             />
             <RouterTabLink
               label={t`Off Air`}

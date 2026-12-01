@@ -12,6 +12,11 @@ type OffAirSettings = {
   musicLibraryId: string;
 };
 
+type OffAirResponse = {
+  settings: OffAirSettings;
+  custom_slates?: Record<string, string | null>;
+};
+
 export default function OffAirSettingsPage() {
   const backendUrl = useBackendUrl();
   const qc = useQueryClient();
@@ -19,12 +24,13 @@ export default function OffAirSettingsPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [uploadVariant, setUploadVariant] = useState<'usa' | 'international'>('usa');
 
+  const [previewNonce, setPreviewNonce] = useState(0);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['offair', backendUrl],
     queryFn: async () => {
       const res = await fetch(`${backendUrl}/api/offair`);
       if (!res.ok) throw new Error('Failed to load');
-      return (await res.json()) as { settings: OffAirSettings };
+      return (await res.json()) as OffAirResponse;
     },
   });
 
@@ -40,10 +46,19 @@ export default function OffAirSettingsPage() {
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      const res = await fetch(`${backendUrl}/api/offair/slates/${uploadVariant}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file });
-      return await res.text();
+      const res = await fetch(`${backendUrl}/api/offair/slates/${uploadVariant}`, {
+        method: 'POST',
+        headers: { 'content-type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return await res.json();
     },
-    onSuccess: (t) => setMsg(t),
+    onSuccess: () => {
+      setMsg('Slate uploaded.');
+      setPreviewNonce((n) => n + 1);
+      void qc.invalidateQueries({ queryKey: ['offair'] });
+    },
     onError: (e) => setMsg(e instanceof Error ? e.message : String(e)),
   });
 
@@ -94,6 +109,50 @@ export default function OffAirSettingsPage() {
               </Select>
             </FormControl>
             <Button variant="outlined" component="label">Upload<input hidden type="file" accept="image/png,image/jpeg" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadMutation.mutate(f); }} /></Button>
+          </Stack>
+
+          <Typography variant="subtitle1">Slate Preview</Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} gap={2} sx={{ flexWrap: 'wrap' }}>
+            {([
+              { key: 'usa', label: 'USA', src: `${backendUrl}/api/offair/slates/usa/image?default=1&aspect=0` },
+              { key: 'international', label: 'International', src: `${backendUrl}/api/offair/slates/international/image?default=1&aspect=0` },
+              {
+                key: 'custom',
+                label: `Custom (${uploadVariant.toUpperCase()})`,
+                src: data?.custom_slates?.[uploadVariant]
+                  ? `${backendUrl}/api/offair/slates/${uploadVariant}/image?aspect=0&t=${previewNonce}`
+                  : null,
+              },
+            ] as const).map((item) => (
+              <Box key={item.key} sx={{ width: { xs: '100%', sm: 220 } }}>
+                <Typography variant="caption" color="text.secondary">{item.label}</Typography>
+                <Box
+                  sx={{
+                    mt: 0.5,
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                    overflow: 'hidden',
+                    bgcolor: 'background.default',
+                    aspectRatio: '16 / 9',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {item.src ? (
+                    <Box
+                      component="img"
+                      src={item.src}
+                      alt={item.label}
+                      sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">No custom slate</Typography>
+                  )}
+                </Box>
+              </Box>
+            ))}
           </Stack>
         </Stack>
       </Paper>

@@ -23,6 +23,8 @@ export const ProgramVersion = sqliteTable(
     scanKind: text({ enum: VideoScanKind }).notNull(),
     width: integer().notNull(),
     height: integer().notNull(),
+    detectedCrop: text(),
+    detectedAspectRatio: text(),
 
     // Join
     programId: text()

@@ -11,6 +11,7 @@ import {
   Preview,
   Psychology,
   PushPin,
+  WarningAmber,
   Settings,
   SettingsRemote,
   Storage as StorageIcon,
@@ -129,6 +130,11 @@ export const useNavItems = () => {
         name: t`CommercialBrainz`,
         path: '/commercialbrainz' as NavItem['path'],
         icon: <Audiotrack />,
+      },
+      {
+        name: t`Emergency Broadcast System`,
+        path: '/emergency' as NavItem['path'],
+        icon: <WarningAmber />,
       },
       {
         name: t`Credits`,

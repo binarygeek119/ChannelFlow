@@ -896,21 +896,24 @@ export class FfmpegStreamFactory {
     ptsOffset: number = 0,
     realtime: boolean = true,
   ): Promise<Maybe<FfmpegTranscodeSession>> {
+    const offAir = (this.settingsDB.systemSettings() as any).offAir ?? {};
+    const targetRes = this.transcodeConfig.resolution;
+    const ratio = targetRes.widthPx / targetRes.heightPx;
+    const is43 = Math.abs(ratio - 4 / 3) <= Math.abs(ratio - 16 / 9);
+    const slateVariant = offAir.slateVariant === 'international' ? 'international' : 'usa';
+    const aspectParam = is43 ? '1' : '0';
+    const defaultOfflinePicture = makeLocalUrl(
+      `/api/offair/slates/${slateVariant}/image?aspect=${aspectParam}`,
+    );
+    const offlinePicture = isNonEmptyString(this.channel.offline?.picture)
+      ? this.channel.offline!.picture!
+      : defaultOfflinePicture;
+
     const offlineInput = VideoInputSource.withStream(
-      new HttpStreamSource(
-        isNonEmptyString(this.channel.offline?.picture)
-          ? this.channel.offline?.picture
-          : makeLocalUrl('/images/generic-offline-screen.png'),
-      ),
-      VideoStream.create({
-        inputKind: 'stillimage',
-        codec: 'unknown',
-        frameSize: FrameSize.create({ width: 1920, height: 1080 }),
+      new HttpStreamSource(offlinePicture),
+      StillImageStream.create({
+        frameSize: FrameSize.create({ width: is43 ? 1440 : 1920, height: 1080 }),
         index: 0,
-        providedSampleAspectRatio: '1:1',
-        displayAspectRatio: '1:1',
-        pixelFormat: PixelFormatUnknown(),
-        colorFormat: ColorFormat.unknown,
       }),
     );
 

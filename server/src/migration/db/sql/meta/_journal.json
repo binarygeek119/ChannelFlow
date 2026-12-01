@@ -379,6 +379,13 @@
       "when": 1790360000000,
       "tag": "0053_channel_number_real",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1790500000000,
+      "tag": "0054_program_version_crop_detect",
+      "breakpoints": true
     }
   ]
 }

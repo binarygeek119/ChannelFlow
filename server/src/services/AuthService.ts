@@ -44,6 +44,10 @@ export function invalidateSession(token: string | undefined): void {
   if (token) sessions.delete(token);
 }
 
+export function clearAllSessions(): void {
+  sessions.clear();
+}
+
 export function hashAppPassword(password: string): string {
   return hashPassword(password);
 }

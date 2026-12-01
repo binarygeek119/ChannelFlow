@@ -93,7 +93,7 @@ export const DefaultQuickPinSettings = {
 } satisfies QuickPinSettings;
 
 export const WeatherSettingsSchema = z.object({
-  weatherstarVariant: z.enum(['ws4kp', 'ws3kp']).default('ws4kp'),
+  weatherstarVariant: z.enum(['ws4kp']).default('ws4kp'),
   source: z.enum(['auto', 'us', 'world']).default('auto'),
   defaultLocation: z.string().default(''),
   units: z.enum(['us', 'si']).default('us'),
@@ -116,6 +116,11 @@ export const WeatherSettingsSchema = z.object({
     ]),
   guideEnabled: z.boolean().default(true),
   guideBuildTime: z.string().default('00:05'),
+  musicMode: z.enum(['none', 'musicPack', 'mediaSource']).default('none'),
+  musicPackId: z.string().optional(),
+  musicMediaSourceId: z.string().optional(),
+  musicLibraryId: z.string().optional(),
+  musicPath: z.string().optional(),
 });
 
 export type WeatherSettings = z.infer<typeof WeatherSettingsSchema>;
@@ -142,6 +147,7 @@ export const DefaultWeatherSettings = {
   ],
   guideEnabled: true,
   guideBuildTime: '00:05',
+  musicMode: 'none',
 } satisfies WeatherSettings;
 
 export const NewsFeedSchema = z.object({

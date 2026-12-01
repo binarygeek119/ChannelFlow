@@ -157,8 +157,6 @@ export const presetsApi: RouterPluginAsyncCallback = async (fastify) => {
       const mode = req.query.mode ?? 'retro';
       const channels = await req.serverCtx.channelDB.getAllChannels();
       const existingNumbers = new Set(channels.map((c) => c.number));
-      const weather = req.serverCtx.settings.systemSettings().weather;
-      const wsVariant = weather?.weatherstarVariant === 'ws3kp' ? 'ws3kp' : 'ws4kp';
 
       const presets = PRESETS.map((p) => {
         const number = presetNumber(p, mode);
@@ -166,15 +164,9 @@ export const presetsApi: RouterPluginAsyncCallback = async (fastify) => {
         let description = p.description;
         let logo = p.logo;
         if (p.id === 'channelflow-weatherstar') {
-          if (wsVariant === 'ws3kp') {
-            name = 'WeatherStar 3000+';
-            description = 'Live WeatherStar 3000+ weather channel';
-            logo = 'logos/Weather/WeatherStar3000.png';
-          } else {
-            name = 'WeatherStar 4000+';
-            description = 'Live WeatherStar 4000+ weather channel';
-            logo = 'logos/Weather/WeatherStar4000.png';
-          }
+          name = 'WeatherStar 4000+';
+          description = 'Live WeatherStar 4000+ weather channel';
+          logo = 'logos/Weather/WeatherStar4000.png';
         }
         return {
           id: p.id,
@@ -221,19 +213,11 @@ export const presetsApi: RouterPluginAsyncCallback = async (fastify) => {
 
       const mode = req.body.mode ?? 'retro';
       const number = presetNumber(preset, mode);
-      const weather = req.serverCtx.settings.systemSettings().weather;
-      const wsVariant = weather?.weatherstarVariant === 'ws3kp' ? 'ws3kp' : 'ws4kp';
       const presetName =
-        preset.id === 'channelflow-weatherstar'
-          ? wsVariant === 'ws3kp'
-            ? 'WeatherStar 3000+'
-            : 'WeatherStar 4000+'
-          : preset.name;
+        preset.id === 'channelflow-weatherstar' ? 'WeatherStar 4000+' : preset.name;
       const presetLogo =
         preset.id === 'channelflow-weatherstar'
-          ? wsVariant === 'ws3kp'
-            ? 'logos/Weather/WeatherStar3000.png'
-            : 'logos/Weather/WeatherStar4000.png'
+          ? 'logos/Weather/WeatherStar4000.png'
           : preset.logo;
 
       const channels = await req.serverCtx.channelDB.getAllChannels();

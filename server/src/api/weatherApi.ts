@@ -100,7 +100,7 @@ export const weatherApi: RouterPluginAsyncCallback = async (fastify) => {
       schema: {
         tags: ['Weather'],
         body: z.object({
-          weatherstarVariant: z.enum(['ws4kp', 'ws3kp']).optional(),
+          weatherstarVariant: z.enum(['ws4kp']).optional(),
           source: z.enum(['auto', 'us', 'world']).optional(),
           defaultLocation: z.string().optional(),
           units: z.enum(['us', 'si']).optional(),
@@ -108,6 +108,11 @@ export const weatherApi: RouterPluginAsyncCallback = async (fastify) => {
           screens: z.array(z.string()).optional(),
           guideEnabled: z.boolean().optional(),
           guideBuildTime: z.string().optional(),
+          musicMode: z.enum(['none', 'musicPack', 'mediaSource']).optional(),
+          musicPackId: z.string().optional(),
+          musicMediaSourceId: z.string().optional(),
+          musicLibraryId: z.string().optional(),
+          musicPath: z.string().optional(),
         }),
       },
     },

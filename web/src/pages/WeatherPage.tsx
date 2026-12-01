@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { useBackendUrl } from '@/store/settings/selectors';
 
 type WeatherSettings = {
-  weatherstarVariant: 'ws4kp' | 'ws3kp';
+  weatherstarVariant: 'ws4kp';
   source: 'auto' | 'us' | 'world';
   defaultLocation: string;
   units: 'us' | 'si';
@@ -23,6 +23,11 @@ type WeatherSettings = {
   screens: string[];
   guideEnabled: boolean;
   guideBuildTime: string;
+  musicMode: 'none' | 'musicPack' | 'mediaSource';
+  musicPackId?: string;
+  musicMediaSourceId?: string;
+  musicLibraryId?: string;
+  musicPath?: string;
 };
 
 type WeatherResponse = {
@@ -116,7 +121,6 @@ export default function WeatherPage() {
             onChange={(e) => setDraft({ ...settings, weatherstarVariant: e.target.value as WeatherSettings['weatherstarVariant'] })}
           >
             <MenuItem value="ws4kp">WeatherStar 4000+</MenuItem>
-            <MenuItem value="ws3kp">WeatherStar 3000+</MenuItem>
           </TextField>
 
           <TextField
@@ -167,6 +171,35 @@ export default function WeatherPage() {
             sx={{ width: 160 }}
           />
 
+          <TextField
+            select
+            label="Background Music"
+            size="small"
+            value={settings.musicMode ?? 'none'}
+            onChange={(e) => setDraft({ ...settings, musicMode: e.target.value as WeatherSettings['musicMode'] })}
+          >
+            <MenuItem value="none">None</MenuItem>
+            <MenuItem value="musicPack">Background Music Pack</MenuItem>
+            <MenuItem value="mediaSource">Local Path</MenuItem>
+          </TextField>
+          {settings.musicMode === 'musicPack' && (
+            <TextField
+              label="Music Pack ID"
+              size="small"
+              value={settings.musicPackId ?? ''}
+              onChange={(e) => setDraft({ ...settings, musicPackId: e.target.value })}
+              helperText="Downloaded pack ID (e.g. anytime). Manage in Settings > Music Packs."
+            />
+          )}
+          {settings.musicMode === 'mediaSource' && (
+            <TextField
+              label="Music Path"
+              size="small"
+              value={settings.musicPath ?? ''}
+              onChange={(e) => setDraft({ ...settings, musicPath: e.target.value })}
+              helperText="Local audio file or directory path."
+            />
+          )}
           <Stack direction="row" gap={2}>
             <Button variant="contained" onClick={() => saveMutation.mutate(settings)} disabled={saveMutation.isPending}>
               {saveMutation.isPending ? 'Saving...' : 'Save'}

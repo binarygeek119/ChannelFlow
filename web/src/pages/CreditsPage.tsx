@@ -28,7 +28,6 @@ const sections: CreditSection[] = [
       <>
         <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> —{' '}
         <CreditLink href="https://github.com/netbymatt/ws4kp">WeatherStar 4000+</CreditLink> and{' '}
-        <CreditLink href="https://github.com/netbymatt/ws3kp">WeatherStar 3000+</CreditLink>
       </>,
       <>
         <CreditLink href="https://github.com/jasongdove">jasongdove</CreditLink> —{' '}
@@ -45,7 +44,7 @@ const sections: CreditSection[] = [
     title: 'ChannelFlow',
     items: [
       <>
-        <CreditLink href="https://github.com/binarygeek119/ChannelFlow">ChannelFlow</CreditLink> — simulated live TV for Jellyfin, by binarygeek119
+        <CreditLink href="https://github.com/binarygeek119/ChannelFlow">ChannelFlow</CreditLink> — simulated live TV, by binarygeek119
       </>,
       'Bundled channel bugs and guide icons, including FlowWire',
     ],
@@ -68,17 +67,6 @@ const sections: CreditSection[] = [
     ],
   },
   {
-    title: 'Jellyfin',
-    items: [
-      <>
-        <CreditLink href="https://jellyfin.org">Jellyfin</CreditLink> — media server, library, and Live TV tuner host
-      </>,
-      <>
-        <CreditLink href="https://github.com/jellyfin/jellyfin-ffmpeg">jellyfin-ffmpeg</CreditLink> — FFmpeg build used for live encode (VAAPI, QSV, NVENC)
-      </>,
-    ],
-  },
-  {
     title: 'WeatherStar',
     items: [
       <>
@@ -86,7 +74,6 @@ const sections: CreditSection[] = [
         <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> — look, fonts, backgrounds, and maps (MIT)
       </>,
       <>
-        <CreditLink href="https://github.com/netbymatt/ws3kp">WeatherStar 3000+</CreditLink> by{' '}
         <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> — 3000-style assets (MIT)
       </>,
       <>
@@ -127,13 +114,6 @@ const sections: CreditSection[] = [
       <>
         <CreditLink href="https://github.com/ErsatzTV/ErsatzTV-ffmpeg">ersatztv-ffmpeg</CreditLink> by{' '}
         <CreditLink href="https://github.com/jasongdove">jasongdove</CreditLink> — FFmpeg 8.1 build
-      </>,
-      <>
-        <CreditLink href="https://github.com/jellyfin/jellyfin-ffmpeg">jellyfin-ffmpeg</CreditLink> by{' '}
-        <CreditLink href="https://jellyfin.org">Jellyfin</CreditLink> — alternative FFmpeg build
-      </>,
-      <>
-        <CreditLink href="https://github.com/mono/SkiaSharp">SkiaSharp</CreditLink> — in-process WeatherStar rendering
       </>,
     ],
   },

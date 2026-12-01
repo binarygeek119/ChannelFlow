@@ -13,7 +13,7 @@ import { roundCurrentTime } from '../../helpers/util.ts';
 function weatherStarAppPath(channelName: string): string | null {
   const name = channelName.toLowerCase();
   if (!name.includes('weatherstar') && !name.includes('weather star')) return null;
-  const variant = name.includes('3000') || name.includes('ws3') ? 'ws3kp' : 'ws4kp';
+  const variant = 'ws4kp' as const;
   const base = import.meta.env.BASE_URL || '/';
   return `${base.replace(/\/$/, '')}/weatherstar/${variant}/index.html`;
 }

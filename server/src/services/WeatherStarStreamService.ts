@@ -1,11 +1,15 @@
-import { injectable } from 'inversify';
+import { inject, injectable } from 'inversify';
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import fs from 'node:fs/promises';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import dayjs from 'dayjs';
 import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
+import { KEYS } from '@/types/inject.js';
+import type { ISettingsDB } from '@/db/interfaces/ISettingsDB.js';
+import { MusicPackService } from './MusicPackService.js';
 
 const logger = LoggerFactory.child({ className: 'WeatherStarStreamService' });
 
@@ -14,9 +18,8 @@ export function isWeatherStarChannel(name: string): boolean {
   return n.includes('weatherstar') || n.includes('weather star');
 }
 
-export function weatherStarVariant(name: string): 'ws3kp' | 'ws4kp' {
-  const n = name.toLowerCase();
-  return n.includes('3000') || n.includes('ws3') ? 'ws3kp' : 'ws4kp';
+export function weatherStarVariant(_name: string): 'ws4kp' {
+  return 'ws4kp';
 }
 
 type WeatherData = {
@@ -112,22 +115,23 @@ async function fetchWeather(location: string): Promise<WeatherData | null> {
   }
 }
 
-function buildFilter(_w: number, _h: number, channelName: string, weather: WeatherData | null): string {
-  const variant = weatherStarVariant(channelName);
-  const title = variant === 'ws3kp' ? 'WEATHERSTAR 3000' : 'WEATHERSTAR 4000+';
+function buildFilter(_w: number, _h: number, _channelName: string, weather: WeatherData | null): string {
+  const title = 'WEATHERSTAR 4000+';
   const now = dayjs().format('h:mm A');
   const date = dayjs().format('ddd MMM D');
   const loc = escDrawtext(weather?.location ?? 'Unknown Location');
+  const PAGE = 12; // seconds per page
+  const pages = 4;
+  const cycle = PAGE * pages;
+  const en = (page: number) => `:enable='lt(mod(t\\,${cycle})\\,${(page + 1) * PAGE})*gte(mod(t\\,${cycle})\\,${page * PAGE})'`;
   const lines: string[] = [];
 
-  // Background gradient approximation
+  // Background + chrome always on
   lines.push(`drawbox=x=0:y=0:w=iw:h=ih:color=0x0b2a5a@1:t=fill`);
   lines.push(`drawbox=x=0:y=0:w=iw:h=90:color=0x001f5c@1:t=fill`);
   lines.push(`drawbox=x=0:y=90:w=iw:h=6:color=0xffcc00@1:t=fill`);
   lines.push(`drawbox=x=0:y=ih-56:w=iw:h=56:color=0x001f5c@1:t=fill`);
   lines.push(`drawbox=x=0:y=ih-62:w=iw:h=6:color=0xffcc00@1:t=fill`);
-
-  // Header
   lines.push(`drawtext=text='${escDrawtext(title)}':fontcolor=0xffcc00:fontsize=42:x=40:y=24:font=DejaVu Sans`);
   lines.push(`drawtext=text='${escDrawtext(date)}':fontcolor=white:fontsize=28:x=w-tw-260:y=18:font=DejaVu Sans`);
   lines.push(`drawtext=text='${escDrawtext(now)}':fontcolor=white:fontsize=28:x=w-tw-40:y=18:font=DejaVu Sans`);
@@ -145,47 +149,72 @@ function buildFilter(_w: number, _h: number, channelName: string, weather: Weath
   const hi = weather.todayHigh != null ? `${Math.round(weather.todayHigh)}F` : 'N/A';
   const lo = weather.todayLow != null ? `${Math.round(weather.todayLow)}F` : 'N/A';
 
-  // Current Conditions panel
-  lines.push(`drawbox=x=40:y=160:w=560:h=290:color=0x002d73@0.92:t=fill`);
-  lines.push(`drawbox=x=40:y=160:w=560:h=44:color=0xcc3300@1:t=fill`);
-  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=white:fontsize=28:x=60:y=168:font=DejaVu Sans`);
-  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=96:x=70:y=225:font=DejaVu Sans`);
-  lines.push(`drawtext=text='${cond}':fontcolor=0xffcc00:fontsize=34:x=70:y=330:font=DejaVu Sans`);
-  lines.push(`drawtext=text='HUMIDITY  ${escDrawtext(hum)}':fontcolor=white:fontsize=24:x=70:y=380:font=DejaVu Sans`);
-  lines.push(`drawtext=text='WIND  ${escDrawtext(wind)}':fontcolor=white:fontsize=24:x=320:y=380:font=DejaVu Sans`);
-  lines.push(`drawtext=text='HI ${escDrawtext(hi)}   LO ${escDrawtext(lo)}':fontcolor=white:fontsize=26:x=70:y=415:font=DejaVu Sans`);
+  // Page 0: Current Conditions
+  const e0 = en(0);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e0}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e0}`);
+  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=120:x=100:y=240:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='${cond}':fontcolor=0xffcc00:fontsize=42:x=100:y=380:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='HUMIDITY\\: ${escDrawtext(hum)}':fontcolor=white:fontsize=30:x=700:y=260:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='WIND\\: ${escDrawtext(wind)}':fontcolor=white:fontsize=30:x=700:y=310:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='HIGH\\: ${escDrawtext(hi)}':fontcolor=white:fontsize=30:x=700:y=360:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='LOW\\: ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=700:y=410:font=DejaVu Sans${e0}`);
+  lines.push(`drawtext=text='CONDITIONS AT ${loc}':fontcolor=0xdddddd:fontsize=24:x=80:y=560:font=DejaVu Sans${e0}`);
 
-  // Extended Forecast panel
-  lines.push(`drawbox=x=640:y=160:w=600:h=290:color=0x002d73@0.92:t=fill`);
-  lines.push(`drawbox=x=640:y=160:w=600:h=44:color=0xcc3300@1:t=fill`);
-  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=white:fontsize=28:x=660:y=168:font=DejaVu Sans`);
+  // Page 1: Extended Forecast
+  const e1 = en(1);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e1}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e1}`);
+  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e1}`);
   weather.daily.slice(0, 5).forEach((d, i) => {
-    const y = 220 + i * 44;
+    const y = 230 + i * 78;
     const day = escDrawtext(dayjs(d.date).format('ddd').toUpperCase());
     const dHi = d.max != null ? `${Math.round(d.max)}F` : '--';
     const dLo = d.min != null ? `${Math.round(d.min)}F` : '--';
-    const dCond = escDrawtext(weatherCodeText(d.code).slice(0, 16).toUpperCase());
-    lines.push(`drawtext=text='${day}':fontcolor=0xffcc00:fontsize=24:x=660:y=${y}:font=DejaVu Sans`);
-    lines.push(`drawtext=text='${dHi}/${dLo}':fontcolor=white:fontsize=24:x=760:y=${y}:font=DejaVu Sans`);
-    lines.push(`drawtext=text='${dCond}':fontcolor=white:fontsize=22:x=900:y=${y}:font=DejaVu Sans`);
+    const dCond = escDrawtext(weatherCodeText(d.code).slice(0, 20).toUpperCase());
+    lines.push(`drawtext=text='${day}':fontcolor=0xffcc00:fontsize=30:x=100:y=${y}:font=DejaVu Sans${e1}`);
+    lines.push(`drawtext=text='HIGH ${dHi}  LOW ${dLo}':fontcolor=white:fontsize=28:x=280:y=${y}:font=DejaVu Sans${e1}`);
+    lines.push(`drawtext=text='${dCond}':fontcolor=0xdddddd:fontsize=26:x=620:y=${y}:font=DejaVu Sans${e1}`);
   });
 
-  // Local/Hourly Forecast panel
-  lines.push(`drawbox=x=40:y=470:w=1200:h=170:color=0x002d73@0.92:t=fill`);
-  lines.push(`drawbox=x=40:y=470:w=1200:h=44:color=0xcc3300@1:t=fill`);
-  lines.push(`drawtext=text='LOCAL FORECAST':fontcolor=white:fontsize=28:x=60:y=478:font=DejaVu Sans`);
+  // Page 2: Local/Hourly Forecast
+  const e2 = en(2);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e2}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e2}`);
+  lines.push(`drawtext=text='LOCAL FORECAST':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e2}`);
   weather.hourly.slice(0, 8).forEach((hr, i) => {
-    const x = 60 + i * 145;
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const x = 100 + col * 280;
+    const y = 240 + row * 170;
     const t = escDrawtext(dayjs(hr.time).format('hA'));
     const ht = hr.temp != null ? `${Math.round(hr.temp)}F` : '--';
     const hp = hr.precip != null ? `${hr.precip}%` : '--';
-    lines.push(`drawtext=text='${t}':fontcolor=0xffcc00:fontsize=22:x=${x}:y=525:font=DejaVu Sans`);
-    lines.push(`drawtext=text='${ht}':fontcolor=white:fontsize=26:x=${x}:y=555:font=DejaVu Sans`);
-    lines.push(`drawtext=text='${hp} rain':fontcolor=0x99ccff:fontsize=18:x=${x}:y=590:font=DejaVu Sans`);
+    const hc = escDrawtext(weatherCodeText(hr.code).slice(0, 12));
+    lines.push(`drawtext=text='${t}':fontcolor=0xffcc00:fontsize=28:x=${x}:y=${y}:font=DejaVu Sans${e2}`);
+    lines.push(`drawtext=text='${ht}':fontcolor=white:fontsize=36:x=${x}:y=${y + 35}:font=DejaVu Sans${e2}`);
+    lines.push(`drawtext=text='${hc}':fontcolor=0xdddddd:fontsize=20:x=${x}:y=${y + 78}:font=DejaVu Sans${e2}`);
+    lines.push(`drawtext=text='Rain ${hp}':fontcolor=0x99ccff:fontsize=20:x=${x}:y=${y + 104}:font=DejaVu Sans${e2}`);
   });
 
-  // Bottom ticker
-  lines.push(`drawtext=text='CONDITIONS AT ${loc}   ${escDrawtext(cond)}   TEMP ${escDrawtext(temp)}':fontcolor=white:fontsize=24:x=40:y=h-40:font=DejaVu Sans`);
+  // Page 3: Today's Forecast / Almanac-style summary
+  const e3 = en(3);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e3}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e3}`);
+  lines.push(`drawtext=text='AREA FORECAST':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='NOW':fontcolor=0xffcc00:fontsize=30:x=100:y=250:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='${escDrawtext(temp)}  ${cond}':fontcolor=white:fontsize=34:x=100:y=290:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='TODAY':fontcolor=0xffcc00:fontsize=30:x=100:y=360:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='HIGH ${escDrawtext(hi)}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=34:x=100:y=400:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=28:x=100:y=460:font=DejaVu Sans${e3}`);
+  const tonight = weather.daily[0];
+  const tonightCond = escDrawtext(weatherCodeText(tonight?.code).slice(0, 24));
+  lines.push(`drawtext=text='TONIGHT':fontcolor=0xffcc00:fontsize=30:x=100:y=520:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='${tonightCond}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=100:y=560:font=DejaVu Sans${e3}`);
+
+  // Bottom ticker always on
+  lines.push(`drawtext=text='${escDrawtext(cond)}   TEMP ${escDrawtext(temp)}   WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=24:x=40:y=h-40:font=DejaVu Sans`);
   return lines.join(',');
 }
 
@@ -193,19 +222,58 @@ function buildFilter(_w: number, _h: number, channelName: string, weather: Weath
 export class WeatherStarStreamService {
   private hlsStreams = new Map<string, HlsEntry>();
 
+  constructor(
+    @inject(KEYS.SettingsDB) private settingsDB: ISettingsDB,
+    @inject(MusicPackService) private musicPacks: MusicPackService,
+  ) {}
+
+  private async resolveMusicPath(): Promise<string | null> {
+    try {
+      const sys = this.settingsDB.systemSettings() as any;
+      const w = sys.weather ?? {};
+      if (w.musicMode === 'musicPack' && w.musicPackId) {
+        const dir = path.join(process.env.HOME ?? '', '.local/share/channelflow/music-packs', String(w.musicPackId));
+        try {
+          const tracks = (await fs.readdir(dir)).filter((f) => /\.(mp3|aac|m4a|wav|flac)$/i.test(f));
+          if (tracks.length) return path.join(dir, tracks[Math.floor(Math.random() * tracks.length)]!);
+        } catch {}
+        const p = await this.musicPacks.pickActiveTrackPath().catch(() => null);
+        if (p) return p;
+      }
+      if (w.musicMode === 'mediaSource' && w.musicPath) {
+        const p = String(w.musicPath);
+        if (existsSync(p)) {
+          const st = statSync(p);
+          if (st.isDirectory()) {
+            const tracks = (await fs.readdir(p)).filter((f) => /\.(mp3|aac|m4a|wav|flac)$/i.test(f));
+            if (tracks.length) return path.join(p, tracks[Math.floor(Math.random() * tracks.length)]!);
+          } else if (st.isFile()) return p;
+        }
+      }
+    } catch (e) {
+      logger.debug(e, 'Failed to resolve weather music');
+    }
+    return null;
+  }
+
   private async buildArgs(opts: { ffmpegPath: string; channelName: string; width?: number; height?: number; output: string[]; location?: string; simple?: boolean }): Promise<string[]> {
     const w = opts.width ?? 1280;
     const h = opts.height ?? 720;
-    const settingsLoc = opts.location?.trim() || process.env.CHANNELFLOW_WEATHER_LOCATION?.trim() || 'New York, NY';
+    const sys = this.settingsDB.systemSettings() as any;
+    const settingsLoc = opts.location?.trim() || sys.weather?.defaultLocation?.trim() || process.env.CHANNELFLOW_WEATHER_LOCATION?.trim() || 'New York, NY';
     const weather = opts.simple ? null : await fetchWeather(settingsLoc).catch(() => null);
     const vf = opts.simple
       ? `drawbox=x=0:y=0:w=iw:h=70:color=0x003399@1:t=fill,drawbox=x=30:y=130:w=1220:h=520:color=0x001a66@0.85:t=fill`
       : buildFilter(w, h, opts.channelName, weather);
+    const music = await this.resolveMusicPath();
+    const audioInput = music
+      ? ['-stream_loop', '-1', '-i', music]
+      : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'];
     return [
       '-hide_banner', '-loglevel', 'warning',
       '-re',
       '-f', 'lavfi', '-i', `color=c=#0b1d3a:s=${w}x${h}:r=30`,
-      '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
+      ...audioInput,
       '-vf', vf,
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',
       '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',

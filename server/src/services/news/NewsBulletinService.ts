@@ -2,6 +2,7 @@ import { inject, injectable } from 'inversify';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
@@ -32,7 +33,21 @@ type Ledger = {
 function newsRoot(): string { return path.join(globalOptions().databaseDirectory, 'news'); }
 function bulletinsDir(): string { return path.join(newsRoot(), 'bulletins'); }
 function ledgerPath(): string { return path.join(newsRoot(), 'ledger.json'); }
-function assetsDir(): string { return path.resolve(process.cwd(), 'server/assets/news'); }
+function assetsDir(): string {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const candidates = [
+    path.resolve(process.cwd(), 'server/assets/news'),
+    path.resolve(process.cwd(), 'assets/news'),
+    path.resolve(process.cwd(), '../server/assets/news'),
+    path.resolve(here, '../../../assets/news'),
+    path.resolve(here, '../../assets/news'),
+  ];
+  for (const c of candidates) {
+    try { if (existsSync(c)) return c; } catch {}
+  }
+  // ESM-safe fallback
+  return candidates[0]!;
+}
 
 async function readLedger(): Promise<Ledger> {
   try { return { keys: [], ...JSON.parse(await fs.readFile(ledgerPath(), 'utf8')) }; }
@@ -176,7 +191,7 @@ export class NewsBulletinService {
       const script = scriptParts.join('\n\n');
       const speechPath = settings.ttsEnabled === false ? null : await this.tts.synthesize(script, workDir);
       const speechDur = speechPath ? await this.tts.probeDurationSeconds(speechPath) : 0;
-      const perStory = speechDur > 0 ? Math.max(8, Math.min(20, (speechDur - 10) / Math.max(1, stories.length))) : 12;
+      const perStory = speechDur > 0 ? Math.max(14, Math.min(28, (speechDur - 10) / Math.max(1, stories.length))) : 20;
 
       const ffmpeg = this.getFfmpegPath();
       const music = await this.pickBackgroundMusic();
@@ -292,10 +307,36 @@ export class NewsBulletinService {
     if (music) { args.push('-stream_loop', '-1', '-i', music); musicIdx = inputIdx++; }
     if (speechIdx < 0 && musicIdx < 0) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); musicIdx = inputIdx++; }
 
+    // Optional overlay assets
+    const asset = (name: string) => path.join(assetsDir(), name);
+    const headlineBar = await isPlayable(asset('headline_bar.png')) ? asset('headline_bar.png') : null;
+    const storyBar = await isPlayable(asset('story_bar.png')) ? asset('story_bar.png') : null;
+    const mapMute = await isPlayable(asset('map_mute.png')) ? asset('map_mute.png') : null;
+    const mapImg = await isPlayable(asset('map.png')) ? asset('map.png') : null;
+    const anchorImg = await isPlayable(asset('Catherine_Wolfe.jpg')) ? asset('Catherine_Wolfe.jpg') : null;
+    const extraInputs: Record<string, number> = {};
+    for (const [key, pth] of [['headline', headlineBar], ['story', storyBar], ['mapmute', mapMute], ['map', mapImg], ['anchor', anchorImg]] as const) {
+      if (!pth) continue;
+      args.push('-loop', '1', '-framerate', '30', '-t', String(Math.ceil(totalSeconds)), '-i', pth);
+      extraInputs[key] = inputIdx++;
+    }
+
+    const enable = `gte(t\,${storyWindowStart.toFixed(3)})*lt(t\,${storyWindowEnd.toFixed(3)})`;
     const filters: string[] = [];
     filters.push('[0:v]format=yuv420p[base]');
+    let vcur = '[base]';
+    if (extraInputs.mapmute != null) {
+      filters.push(`[${extraInputs.mapmute}:v]scale=${W}:${H},format=rgba[mapmute]`);
+      filters.push(`${vcur}[mapmute]overlay=0:0[vmap]`);
+      vcur = '[vmap]';
+    }
+    if (extraInputs.map != null) {
+      filters.push(`[${extraInputs.map}:v]scale=420:-1,format=rgba[mapimg]`);
+      filters.push(`${vcur}[mapimg]overlay=W-w-40:H-h-100:enable='${enable}'[vmap2]`);
+      vcur = '[vmap2]';
+    }
 
-    let prev = '[base]';
+    let prev = vcur;
     const imgW = Math.max(240, Math.floor(W * 0.78));
     const imgH = Math.max(180, Math.floor(H * 0.62));
     const imgX = Math.max(0, Math.floor((W - imgW) / 2));
@@ -309,12 +350,37 @@ export class NewsBulletinService {
       prev = next;
     });
     if (imageInputs.length === 0) {
-      filters.push('[base]copy[vimg]');
+      filters.push(`${vcur}copy[vimg]`);
     }
 
-    const enable = `gte(t\\,${storyWindowStart.toFixed(3)})*lt(t\\,${storyWindowEnd.toFixed(3)})`;
     const assEsc = ffEscapeFilterPath(assPath);
-    filters.push(`[vimg]drawbox=x=0:y=ih-176:w=iw:h=80:color=0xe11d48@0.92:t=fill:enable='${enable}',drawbox=x=0:y=ih-88:w=iw:h=88:color=0x111827@0.94:t=fill:enable='${enable}',ass='${assEsc}'[vout]`);
+    let vafter = '[vimg]';
+    if (extraInputs.anchor != null) {
+      // Anchor portrait on right side during story window
+      filters.push(`[${extraInputs.anchor}:v]scale=300:300:force_original_aspect_ratio=increase,crop=300:300,format=rgba[anchor]`);
+      filters.push(`${vafter}[anchor]overlay=W-w-40:120:enable='${enable}'[vanchor]`);
+      vafter = '[vanchor]';
+    }
+    // Bars: prefer PNG overlays if available, else drawbox
+    let barFilter = '';
+    if (extraInputs.headline != null) {
+      filters.push(`[${extraInputs.headline}:v]scale=${W}:${H},format=rgba[hbar]`);
+      barFilter += `${vafter}[hbar]overlay=0:0:enable='${enable}'[vbar1]`;
+      vafter = '[vbar1]';
+    } else {
+      barFilter += `${vafter}drawbox=x=0:y=ih-176:w=iw:h=80:color=0xe11d48@0.92:t=fill:enable='${enable}'[vbar1]`;
+      vafter = '[vbar1]';
+    }
+    filters.push(barFilter);
+    if (extraInputs.story != null) {
+      filters.push(`[${extraInputs.story}:v]scale=${W}:${H},format=rgba[sbar]`);
+      filters.push(`${vafter}[sbar]overlay=0:0:enable='${enable}'[vbar2]`);
+      vafter = '[vbar2]';
+    } else {
+      filters.push(`${vafter}drawbox=x=0:y=ih-88:w=iw:h=88:color=0x111827@0.94:t=fill:enable='${enable}'[vbar2]`);
+      vafter = '[vbar2]';
+    }
+    filters.push(`${vafter}ass='${assEsc}'[vout]`);
 
     const af: string[] = [];
     const aout = 'aout';

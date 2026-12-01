@@ -93,7 +93,7 @@ export const BottomNavBar = () => {
             key={menuAnchor.item.path}
             selected={pathname === menuAnchor.item.path}
             onClick={() => {
-              navigate({ to: menuAnchor.item.path }).catch(console.warn);
+              navigate({ to: menuAnchor.item.path as any }).catch(console.warn);
               setMenuAnchor(null);
             }}
           >
@@ -107,7 +107,7 @@ export const BottomNavBar = () => {
               key={child.path}
               selected={pathname.startsWith(child.path)}
               onClick={() => {
-                navigate({ to: child.path }).catch(console.warn);
+                navigate({ to: child.path as any }).catch(console.warn);
                 setMenuAnchor(null);
               }}
             >

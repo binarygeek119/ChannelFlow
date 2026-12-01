@@ -31,6 +31,7 @@ import ChannelEpgConfig from './ChannelEpgConfig.tsx';
 import { ChannelFlexConfig } from './ChannelFlexConfig.tsx';
 import { ChannelPropertiesEditor } from './ChannelPropertiesEditor.tsx';
 import ChannelTranscodingConfig from './ChannelTranscodingConfig.tsx';
+import ChannelAiConfig from './ChannelAiConfig.tsx';
 import {
   EditChannelTabPanel,
   type EditChannelTabProps,
@@ -87,6 +88,22 @@ function getDefaultFormValues(channel: Channel): DeepRequired<SaveableChannel> {
     },
     subtitlesEnabled: channel.subtitlesEnabled,
     subtitlePreferences: channel.subtitlePreferences ?? [],
+    aiConfig: channel.aiConfig ?? {
+      enabled: false,
+      kinds: ['movie', 'series', 'episode'],
+      genres: [],
+      tags: [],
+      horizonDays: 7,
+      slotMinutes: 30,
+      specialEntries: [],
+      openSwimAlternation: false,
+      alternationBlockHours: 2,
+      alternationKindsA: ['movie'],
+      alternationKindsB: ['series', 'episode'],
+      sourceRestrictionKinds: [],
+      timeOfDayBlocks: [],
+      rerunDetection: true,
+    },
   };
 }
 
@@ -115,6 +132,11 @@ const EditChannelTabsProps: EditChannelTabProps[] = [
       'subtitlesEnabled',
       'subtitlePreferences',
     ],
+  },
+  {
+    value: 'ai',
+    description: 'AI',
+    fields: ['aiConfig'],
   },
 ];
 
@@ -246,6 +268,7 @@ export function EditChannelForm({
     Flex: t`Flex`,
     EPG: t`EPG`,
     Streaming: t`Streaming`,
+    AI: t`AI`,
   };
 
   const renderTab = (tab: EditChannelTabProps) => {
@@ -297,6 +320,9 @@ export function EditChannelForm({
           </EditChannelTabPanel>
           <EditChannelTabPanel value="ffmpeg" currentValue={currentTab}>
             <ChannelTranscodingConfig />
+          </EditChannelTabPanel>
+          <EditChannelTabPanel value="ai" currentValue={currentTab}>
+            <ChannelAiConfig />
           </EditChannelTabPanel>
           <ChannelEditActions isNewChannel={isNew} />
         </Box>

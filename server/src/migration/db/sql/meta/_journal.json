@@ -386,6 +386,13 @@
       "when": 1790500000000,
       "tag": "0054_program_version_crop_detect",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1790600000000,
+      "tag": "0055_channel_ai_config",
+      "breakpoints": true
     }
   ]
 }

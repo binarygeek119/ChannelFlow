@@ -34,6 +34,7 @@ import type { IWorkerPool } from './interfaces/IWorkerPool.ts';
 import { EntityMutex } from './services/EntityMutex.ts';
 import { FileSystemService } from './services/FileSystemService.ts';
 import { M3uService } from './services/M3UService.ts';
+import { ChannelAiSchedulerService } from './services/ChannelAiSchedulerService.ts';
 import { MediaSourceLibraryRefresher } from './services/MediaSourceLibraryRefresher.js';
 import { MeilisearchService } from './services/MeilisearchService.ts';
 import { NoopWorkerPool } from './services/NoopWorkerPool.ts';
@@ -111,6 +112,7 @@ const RootModule = new ContainerModule(({ bind }) => {
   //   .inSingletonScope();
 
   bind(M3uService).toSelf().inSingletonScope();
+  bind(ChannelAiSchedulerService).toSelf().inSingletonScope();
 
   container
     .bind<Factory<MediaSourceApiFactory>>(KEYS.MediaSourceApiFactory)

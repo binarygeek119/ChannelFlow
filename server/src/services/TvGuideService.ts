@@ -1523,6 +1523,7 @@ export class TVGuideService {
         mode: 'pic',
       },
       guideFlexTitle: null,
+      aiConfig: null,
       createdAt: +dayjs(),
       updatedAt: +dayjs(),
       fillerRepeatCooldown: null,

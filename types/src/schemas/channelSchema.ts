@@ -156,6 +156,40 @@ export const ChannelSessionSchema = z.object({
   connections: z.array(StreamConnectionDetailsSchema),
 });
 
+export const ChannelAiSpecialEntrySchema = z.object({
+  title: z.string().default(''),
+  startHour: z.number().int().min(0).max(23).default(0),
+  startMinute: z.number().int().min(0).max(59).default(0),
+  durationMinutes: z.number().int().min(1).max(1440).default(30),
+  kinds: z.array(z.string()).default([]),
+});
+
+export const ChannelAiTimeOfDayBlockSchema = z.object({
+  name: z.string().default(''),
+  startHour: z.number().int().min(0).max(23).default(0),
+  endHour: z.number().int().min(0).max(24).default(24),
+  kinds: z.array(z.string()).default([]),
+});
+
+export const ChannelAiConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  kinds: z.array(z.string()).default(['movie', 'series', 'episode']),
+  genres: z.array(z.string()).default([]),
+  tags: z.array(z.string()).default([]),
+  horizonDays: z.number().int().min(1).max(30).default(7),
+  slotMinutes: z.number().int().min(5).max(240).default(30),
+  specialEntries: z.array(ChannelAiSpecialEntrySchema).default([]),
+  openSwimAlternation: z.boolean().default(false),
+  alternationBlockHours: z.number().int().min(1).max(24).default(2),
+  alternationKindsA: z.array(z.string()).default(['movie']),
+  alternationKindsB: z.array(z.string()).default(['series', 'episode']),
+  sourceRestrictionKinds: z.array(z.string()).default([]),
+  timeOfDayBlocks: z.array(ChannelAiTimeOfDayBlockSchema).default([]),
+  rerunDetection: z.boolean().default(true),
+});
+
+export type ChannelAiConfig = z.infer<typeof ChannelAiConfigSchema>;
+
 export const ChannelSchema = z.object({
   disableFillerOverlay: z.boolean(),
   duration: z.number(),
@@ -183,6 +217,7 @@ export const ChannelSchema = z.object({
   sessions: z.array(ChannelSessionSchema).optional(),
   subtitlesEnabled: z.boolean(),
   subtitlePreferences: z.array(SubtitlePreference).nonempty().optional(),
+  aiConfig: ChannelAiConfigSchema.optional(),
 });
 
 // The write path validates strictly: a bad icon or watermark value is a 400,

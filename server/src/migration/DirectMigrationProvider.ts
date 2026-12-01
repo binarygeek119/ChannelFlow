@@ -257,6 +257,9 @@ export class DirectMigrationProvider implements MigrationProvider {
         migration1790500000000: makeMigrationFromSqlFile(
           './sql/0054_program_version_crop_detect.sql',
         ),
+        migration1790600000000: makeMigrationFromSqlFile(
+          './sql/0055_channel_ai_config.sql',
+        ),
       } satisfies Record<string, TunarrDatabaseMigration>,
       wrapWithTransaction,
     );

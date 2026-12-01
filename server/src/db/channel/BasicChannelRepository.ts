@@ -70,6 +70,7 @@ function updateRequestToChannel(
     transcodeConfigId: updateReq.transcodeConfigId,
     streamMode: updateReq.streamMode,
     subtitlesEnabled: updateReq.subtitlesEnabled,
+    aiConfig: updateReq.aiConfig ?? null,
   } satisfies Partial<NewChannelOrm>;
 }
 
@@ -96,6 +97,7 @@ function createRequestToChannel(saveReq: SaveableChannel): NewChannelOrm {
     streamMode: saveReq.streamMode,
     transcodeConfigId: saveReq.transcodeConfigId,
     subtitlesEnabled: saveReq.subtitlesEnabled,
+    aiConfig: saveReq.aiConfig ?? null,
   } satisfies NewChannelOrm;
 }
 

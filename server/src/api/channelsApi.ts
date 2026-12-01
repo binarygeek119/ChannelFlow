@@ -978,6 +978,45 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
     },
   );
 
+  fastify.post(
+    '/channels/:id/ai/build',
+    {
+      schema: {
+        tags: ['Channels'],
+        params: z.object({ id: z.string() }),
+        body: z.object({}).passthrough().optional(),
+        response: {
+          200: z.object({
+            ok: z.boolean(),
+            message: z.string(),
+            programsScheduled: z.number().optional(),
+          }),
+          400: z.object({
+            ok: z.boolean(),
+            message: z.string(),
+          }),
+          404: z.object({
+            ok: z.boolean(),
+            message: z.string(),
+          }),
+        },
+      },
+    },
+    async (req, res) => {
+      const { ChannelAiSchedulerService } = await import(
+        '../services/ChannelAiSchedulerService.js'
+      );
+      const result = await container
+        .get(ChannelAiSchedulerService)
+        .buildSchedule(req.params.id);
+      if (!result.ok) {
+        const status = result.message === 'Channel not found' ? 404 : 400;
+        return res.status(status).send({ ok: false, message: result.message });
+      }
+      return res.send(result);
+    },
+  );
+
   fastify.get(
     '/channels/:id/schedule',
     {

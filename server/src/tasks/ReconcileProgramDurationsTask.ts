@@ -174,7 +174,7 @@ export class ReconcileProgramDurationsTask extends Task2<
       }
 
       const now = dayjs().valueOf();
-      const oldPosition = currentPosition(channel, lineup, now);
+      const oldPosition = currentPosition(channel as unknown as ChannelTiming, lineup, now);
       const newCycle = sumBy(reconciliation.items, (item) => item.durationMs);
 
       await this.channelDB.saveLineup(channelId, {

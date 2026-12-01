@@ -52,6 +52,7 @@ export const Channel = sqliteTable(
       () => StreamSelectionProfile.uuid,
       { onDelete: 'set null' },
     ),
+    aiConfig: text({ mode: 'json' }).$type<import('@tunarr/types').ChannelAiConfig | null>(),
   },
   (table) => [
     uniqueIndex('channel_number_unique').on(table.number),

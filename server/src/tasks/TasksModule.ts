@@ -36,6 +36,12 @@ import { ScanLibrariesTask } from './ScanLibrariesTask.ts';
 import { SubtitleExtractorTask } from './SubtitleExtractorTask.ts';
 import { SyncCollectionsTask } from './SyncCollectionsTask.ts';
 import { SyncCustomShowsTask } from './SyncCustomShowsTask.ts';
+import { MediaScannerCropdetectTask } from './MediaScannerCropdetectTask.ts';
+import { AiProvidersTestTask } from './AiProvidersTestTask.ts';
+import { CommercialDetectScanTask } from './CommercialDetectScanTask.ts';
+import { EmergencyAlertCheckTask } from './EmergencyAlertCheckTask.ts';
+import { NewsHeadlinesCheckTask } from './NewsHeadlinesCheckTask.ts';
+import { NewsBulletinGenerateTask } from './NewsBulletinGenerateTask.ts';
 
 const TasksModule = new ContainerModule(({ bind }) => {
   bind(UpdateXmlTvTask).toSelf();
@@ -149,6 +155,13 @@ const TasksModule = new ContainerModule(({ bind }) => {
 
   bind(SyncCustomShowsTask).toSelf();
   bindAutoFactory(bind, SyncCustomShowsTask.KEY, SyncCustomShowsTask);
+
+  bind(MediaScannerCropdetectTask).toSelf();
+  bind(AiProvidersTestTask).toSelf();
+  bind(CommercialDetectScanTask).toSelf();
+  bind(EmergencyAlertCheckTask).toSelf();
+  bind(NewsHeadlinesCheckTask).toSelf();
+  bind(NewsBulletinGenerateTask).toSelf();
 });
 
 export { TasksModule };

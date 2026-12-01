@@ -6,7 +6,10 @@ dotenv.config({ debug: false, quiet: true, ignore: ['MISSING_ENV_FILE'] });
 
 import { bootstrapTunarr } from '@/bootstrap.js';
 import { setGlobalOptions } from '@/globals.js';
-import { getDefaultDatabaseDirectory } from '@/util/defaults.js';
+import {
+  getDefaultDatabaseDirectory,
+  maybeMigrateLegacyTunarrData,
+} from '@/util/defaults.js';
 import type { LogLevels } from '@/util/logging/LoggerFactory.js';
 import { ValidLogLevels } from '@/util/logging/LoggerFactory.js';
 import { getTunarrVersion } from '@/util/version.js';
@@ -57,7 +60,10 @@ yargs(hideBin(process.argv))
   })
   .middleware([
     ({ hide_banner }) => (hide_banner ? void 0 : printBanner()),
-    (opts) => setGlobalOptions(opts),
+    (opts) => {
+      maybeMigrateLegacyTunarrData(opts.database);
+      return setGlobalOptions(opts);
+    },
     (opts) => {
       if ((opts._ as string[])[0] !== 'generate-openapi') {
         return bootstrapTunarr();

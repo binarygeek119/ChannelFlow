@@ -17,7 +17,7 @@ rm /var/lib/dpkg/info/libc-bin.*
 apt-get clean
 apt-get update --fix-missing
 apt-get install libc-bin
-apt-get install -y ca-certificates curl gnupg unzip wget musl-dev
+apt-get install -y ca-certificates curl gnupg unzip wget musl-dev make g++
 ln -s /usr/lib/x86_64-linux-musl/libc.so /lib/libc.musl-x86_64.so.1
 EOF
 

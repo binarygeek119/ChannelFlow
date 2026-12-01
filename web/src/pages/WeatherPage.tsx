@@ -13,6 +13,8 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 import { useBackendUrl } from '@/store/settings/selectors';
+import { useMediaSources } from '@/hooks/settingsHooks.ts';
+import { useMediaSourceLibraries } from '@/hooks/media-sources/useMediaSourceLibraries.ts';
 
 type WeatherSettings = {
   weatherstarVariant: 'ws4kp';
@@ -78,6 +80,9 @@ export default function WeatherPage() {
       return (await res.json()) as { packs: Array<{ id: string; name: string; trackCount: number }> };
     },
   });
+  const { data: mediaSources } = useMediaSources();
+  const selectedMediaSourceId = draft?.musicMediaSourceId ?? data?.settings?.musicMediaSourceId ?? '';
+  const { data: mediaLibraries } = useMediaSourceLibraries(selectedMediaSourceId, { enabled: !!selectedMediaSourceId });
 
   const saveMutation = useMutation({
     mutationFn: (settings: WeatherSettings) => saveWeather(backendUrl, settings),

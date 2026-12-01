@@ -182,12 +182,14 @@ function buildFilter(_w: number, _h: number, channelName: string, weather: Weath
 export class WeatherStarStreamService {
   private hlsStreams = new Map<string, HlsEntry>();
 
-  private async buildArgs(opts: { ffmpegPath: string; channelName: string; width?: number; height?: number; output: string[]; location?: string }): Promise<string[]> {
+  private async buildArgs(opts: { ffmpegPath: string; channelName: string; width?: number; height?: number; output: string[]; location?: string; simple?: boolean }): Promise<string[]> {
     const w = opts.width ?? 1280;
     const h = opts.height ?? 720;
     const settingsLoc = opts.location?.trim() || process.env.CHANNELFLOW_WEATHER_LOCATION?.trim() || 'New York, NY';
-    const weather = await fetchWeather(settingsLoc).catch(() => null);
-    const vf = buildFilter(w, h, opts.channelName, weather);
+    const weather = opts.simple ? null : await fetchWeather(settingsLoc).catch(() => null);
+    const vf = opts.simple
+      ? `drawbox=x=0:y=0:w=iw:h=70:color=0x003399@1:t=fill,drawbox=x=30:y=130:w=1220:h=520:color=0x001a66@0.85:t=fill`
+      : buildFilter(w, h, opts.channelName, weather);
     return [
       '-hide_banner', '-loglevel', 'warning',
       '-re',
@@ -210,7 +212,46 @@ export class WeatherStarStreamService {
   }): Promise<ChildProcessByStdio<null, Readable, Readable>> {
     const args = await this.buildArgs({ ...opts, output: ['-f', 'mpegts', 'pipe:1'] });
     logger.info({ channelName: opts.channelName }, 'Starting WeatherStar MPEGTS stream');
-    return spawn(opts.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(opts.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    proc.stderr.on('data', (d) => logger.debug({ err: d.toString() }, 'WeatherStar mpegts ffmpeg stderr'));
+    return proc;
+  }
+
+  private async spawnHls(opts: { channelId: string; ffmpegPath: string; channelName: string; width?: number; height?: number; location?: string; simple?: boolean }): Promise<HlsEntry> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weatherstar-hls-'));
+    const playlistPath = path.join(dir, 'index.m3u8');
+    const segmentPath = path.join(dir, 'seg_%05d.ts');
+    const args = await this.buildArgs({
+      ...opts,
+      output: [
+        '-f', 'hls',
+        '-hls_time', '4',
+        '-hls_list_size', '10',
+        '-hls_flags', 'delete_segments+append_list+omit_endlist+program_date_time',
+        '-hls_segment_filename', segmentPath,
+        playlistPath,
+      ],
+    });
+    logger.info({ channelName: opts.channelName, dir, simple: !!opts.simple }, 'Starting WeatherStar HLS stream');
+    const proc = spawn(opts.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    proc.stderr.on('data', (d) => { stderr += d.toString(); if (stderr.length > 4000) stderr = stderr.slice(-4000); });
+    proc.on('exit', (code) => {
+      if (code !== 0) logger.warn({ channelId: opts.channelId, code, stderr: stderr.slice(-1000) }, 'WeatherStar HLS ffmpeg exited');
+      else logger.info({ channelId: opts.channelId, code }, 'WeatherStar HLS ffmpeg exited');
+    });
+    const entry: HlsEntry = { dir, playlistPath, process: proc, lastAccess: Date.now(), refreshAt: Date.now() + 30 * 60_000 };
+    this.hlsStreams.set(opts.channelId, entry);
+    // wait for playlist or early exit
+    for (let i = 0; i < 40; i++) {
+      try { const st = await fs.stat(playlistPath); if (st.size > 0) return entry; } catch {}
+      if (proc.exitCode !== null) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (proc.exitCode !== null) {
+      logger.warn({ channelId: opts.channelId, exitCode: proc.exitCode, stderr: stderr.slice(-1000), simple: !!opts.simple }, 'WeatherStar HLS ffmpeg failed before playlist ready');
+    }
+    return entry;
   }
 
   async getOrCreateHls(opts: {
@@ -232,26 +273,19 @@ export class WeatherStarStreamService {
       await fs.rm(existing.dir, { recursive: true, force: true }).catch(() => {});
     }
 
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'weatherstar-hls-'));
-    const playlistPath = path.join(dir, 'index.m3u8');
-    const segmentPath = path.join(dir, 'seg_%05d.ts');
-    const args = await this.buildArgs({
-      ...opts,
-      output: [
-        '-f', 'hls',
-        '-hls_time', '4',
-        '-hls_list_size', '10',
-        '-hls_flags', 'delete_segments+append_list+omit_endlist+program_date_time',
-        '-hls_segment_filename', segmentPath,
-        playlistPath,
-      ],
-    });
-
-    logger.info({ channelName: opts.channelName, dir }, 'Starting WeatherStar HLS stream');
-    const proc = spawn(opts.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    proc.on('exit', (code) => logger.info({ channelId: opts.channelId, code }, 'WeatherStar HLS ffmpeg exited'));
-    const entry: HlsEntry = { dir, playlistPath, process: proc, lastAccess: Date.now(), refreshAt: Date.now() + 30 * 60_000 };
-    this.hlsStreams.set(opts.channelId, entry);
+    let entry = await this.spawnHls(opts);
+    try {
+      const st = await fs.stat(entry.playlistPath);
+      if (st.size > 0) return entry;
+    } catch {}
+    if (entry.process.exitCode !== null) {
+      // Retry with simple filter (no drawtext) - drawtext/font issues are common
+      try { entry.process.kill('SIGKILL'); } catch {}
+      await fs.rm(entry.dir, { recursive: true, force: true }).catch(() => {});
+      this.hlsStreams.delete(opts.channelId);
+      logger.warn({ channelId: opts.channelId }, 'Retrying WeatherStar HLS with simple filter');
+      entry = await this.spawnHls({ ...opts, simple: true });
+    }
     return entry;
   }
 

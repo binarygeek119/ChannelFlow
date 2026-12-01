@@ -178,18 +178,6 @@ export class NewsBulletinService {
       const speechDur = speechPath ? await this.tts.probeDurationSeconds(speechPath) : 0;
       const perStory = speechDur > 0 ? Math.max(8, Math.min(20, (speechDur - 10) / Math.max(1, stories.length))) : 12;
 
-      const { beats, totalSeconds } = buildSimpleBeats(stories, { intro: show.intro, outro: show.outro, secondsPerStory: perStory, startOffset: 4 });
-      // attach images to beats
-      let storyIdx = 0;
-      for (const b of beats) {
-        if (b.anchor) continue;
-        b.imagePath = imagePaths[storyIdx];
-        storyIdx++;
-      }
-
-      const assPath = path.join(workDir, 'news.ass');
-      await fs.writeFile(assPath, buildNewsAss({ width: 1280, height: 720, header, beats, totalSeconds, anchorName: NewsAnchorName }), 'utf8');
-
       const ffmpeg = this.getFfmpegPath();
       const music = await this.pickBackgroundMusic();
       const introBumper = path.join(assetsDir(), 'FlowWire-intro.mp3');
@@ -199,8 +187,48 @@ export class NewsBulletinService {
       const hasMusic = music ? await isPlayableAudio(music) : false;
       const hasSpeech = speechPath ? await isPlayableAudio(speechPath) : false;
 
+      // Bumpers are separate segments; keep main as story content.
+      const { beats, totalSeconds, storyWindowStart, storyWindowEnd } = buildSimpleBeats(stories, {
+        intro: show.intro,
+        outro: show.outro,
+        secondsPerStory: perStory,
+        introSeconds: 0,
+        outroSeconds: 0,
+      });
+      let storyIdx = 0;
+      for (const b of beats) {
+        if (b.anchor) continue;
+        b.imagePath = imagePaths[storyIdx];
+        storyIdx++;
+      }
+
+      const assPath = path.join(workDir, 'news.ass');
+      await fs.writeFile(
+        assPath,
+        buildNewsAss({
+          width: 1280,
+          height: 720,
+          beats,
+          totalSeconds,
+          presenter: NewsAnchorName,
+          presenterStartSeconds: storyWindowStart,
+          presenterEndSeconds: storyWindowEnd,
+        }),
+        'utf8',
+      );
+
       const mainPath = path.join(workDir, 'main.mp4');
-      await this.renderMain({ ffmpeg, outPath: mainPath, assPath, totalSeconds, beats, music: hasMusic ? music! : null, speech: hasSpeech ? speechPath! : null });
+      await this.renderMain({
+        ffmpeg,
+        outPath: mainPath,
+        assPath,
+        totalSeconds,
+        beats,
+        music: hasMusic ? music! : null,
+        speech: hasSpeech ? speechPath! : null,
+        storyWindowStart,
+        storyWindowEnd,
+      });
 
       // Concat intro/main/outro if bumpers exist
       const segments: string[] = [];
@@ -239,18 +267,23 @@ export class NewsBulletinService {
     }
   }
 
-  private async renderMain(opts: { ffmpeg: string; outPath: string; assPath: string; totalSeconds: number; beats: NewsBeat[]; music: string | null; speech: string | null }): Promise<void> {
-    const { ffmpeg, outPath, assPath, totalSeconds, beats, music, speech } = opts;
+  private async renderMain(opts: {
+    ffmpeg: string; outPath: string; assPath: string; totalSeconds: number;
+    beats: NewsBeat[]; music: string | null; speech: string | null;
+    storyWindowStart: number; storyWindowEnd: number;
+  }): Promise<void> {
+    const { ffmpeg, outPath, assPath, totalSeconds, beats, music, speech, storyWindowStart, storyWindowEnd } = opts;
+    const W = 1280, H = 720;
     const args: string[] = ['-hide_banner', '-loglevel', 'warning', '-y'];
-    // base
-    args.push('-f', 'lavfi', '-i', `color=c=0x101828:s=1280x720:r=30`);
+    args.push('-f', 'lavfi', '-i', `color=c=0x101010:s=${W}x${H}:r=30`);
     let inputIdx = 1;
+
+    const storyBeats = beats.filter((b) => !b.anchor && b.imagePath);
     const imageInputs: Array<{ idx: number; beat: NewsBeat }> = [];
-    for (const b of beats) {
-      if (!b.imagePath) continue;
-      args.push('-loop', '1', '-t', String(Math.max(1, b.end - b.start + 1)), '-i', b.imagePath);
+    for (const b of storyBeats) {
+      args.push('-loop', '1', '-framerate', '30', '-t', String(Math.max(1, b.end - b.start + 1)), '-i', b.imagePath!);
       imageInputs.push({ idx: inputIdx++, beat: b });
-      if (imageInputs.length >= 8) break; // limit inputs
+      if (imageInputs.length >= 12) break;
     }
 
     let speechIdx = -1;
@@ -259,38 +292,49 @@ export class NewsBulletinService {
     if (music) { args.push('-stream_loop', '-1', '-i', music); musicIdx = inputIdx++; }
     if (speechIdx < 0 && musicIdx < 0) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); musicIdx = inputIdx++; }
 
-    // video filter: base + image overlays
-    let v = `[0:v]format=yuv420p`;
-    let last = 'v0';
-    const filters: string[] = [`${v}[${last}]`];
-    imageInputs.forEach((im, n) => {
-      const next = `v${n + 1}`;
-      const start = im.beat.start.toFixed(2);
-      const end = im.beat.end.toFixed(2);
-      filters.push(`[${im.idx}:v]scale=420:260:force_original_aspect_ratio=decrease,pad=420:260:(ow-iw)/2:(oh-ih)/2:color=0x000000@0[img${n}]`);
-      filters.push(`[${last}][img${n}]overlay=W-w-40:120:enable='between(t,${start},${end})'[${next}]`);
-      last = next;
-    });
-    const assEsc = ffEscapeFilterPath(assPath);
-    filters.push(`[${last}]ass='${assEsc}'[vout]`);
+    const filters: string[] = [];
+    filters.push('[0:v]format=yuv420p[base]');
 
-    // audio filter
+    let prev = '[base]';
+    const imgW = Math.max(240, Math.floor(W * 0.78));
+    const imgH = Math.max(180, Math.floor(H * 0.62));
+    const imgX = Math.max(0, Math.floor((W - imgW) / 2));
+    const imgY = Math.max(24, Math.floor(H * 0.08));
+    imageInputs.forEach((im, n) => {
+      const next = n === imageInputs.length - 1 ? '[vimg]' : `[vo${n}]`;
+      const start = im.beat.start.toFixed(3);
+      const end = im.beat.end.toFixed(3);
+      filters.push(`[${im.idx}:v]scale=${imgW}:${imgH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${imgW}:${imgH}:(ow-iw)/2:(oh-ih)/2:0x101010,setsar=1,format=yuv420p[im${n}]`);
+      filters.push(`${prev}[im${n}]overlay=${imgX}:${imgY}:enable='between(t\\,${start}\\,${end})'${next}`);
+      prev = next;
+    });
+    if (imageInputs.length === 0) {
+      filters.push('[base]copy[vimg]');
+    }
+
+    const enable = `gte(t\\,${storyWindowStart.toFixed(3)})*lt(t\\,${storyWindowEnd.toFixed(3)})`;
+    const assEsc = ffEscapeFilterPath(assPath);
+    filters.push(`[vimg]drawbox=x=0:y=ih-176:w=iw:h=80:color=0xe11d48@0.92:t=fill:enable='${enable}',drawbox=x=0:y=ih-88:w=iw:h=88:color=0x111827@0.94:t=fill:enable='${enable}',ass='${assEsc}'[vout]`);
+
     const af: string[] = [];
-    let aout = 'aout';
+    const aout = 'aout';
+    const dur = Math.max(1, totalSeconds);
     if (speechIdx >= 0 && musicIdx >= 0) {
-      af.push(`[${musicIdx}:a]volume=0.18,atrim=0:${totalSeconds},asetpts=N/SR/TB[bg]`);
-      af.push(`[${speechIdx}:a]atrim=0:${totalSeconds},asetpts=N/SR/TB,apad[sp]`);
+      af.push(`[${musicIdx}:a]volume=0.18,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=0:${dur},asetpts=N/SR/TB[bg]`);
+      af.push(`[${speechIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${dur},atrim=0:${dur},asetpts=N/SR/TB[sp]`);
       af.push(`[bg][sp]amix=inputs=2:duration=first:dropout_transition=2[${aout}]`);
     } else if (speechIdx >= 0) {
-      af.push(`[${speechIdx}:a]atrim=0:${totalSeconds},asetpts=N/SR/TB,apad[${aout}]`);
+      af.push(`[${speechIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${dur},atrim=0:${dur},asetpts=N/SR/TB[${aout}]`);
     } else {
-      af.push(`[${musicIdx}:a]volume=0.25,atrim=0:${totalSeconds},asetpts=N/SR/TB[${aout}]`);
+      af.push(`[${musicIdx}:a]volume=0.35,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=0:${dur},asetpts=N/SR/TB[${aout}]`);
     }
 
     args.push('-filter_complex', [...filters, ...af].join(';'));
     args.push('-map', '[vout]', '-map', `[${aout}]`);
-    args.push('-t', String(Math.ceil(totalSeconds)));
-    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-shortest', outPath);
+    args.push('-t', String(Math.ceil(dur)));
+    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-g', '30');
+    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000');
+    args.push(outPath);
     await execFileAsync(ffmpeg, args, { timeout: 300000, maxBuffer: 10 * 1024 * 1024 });
   }
 
@@ -298,17 +342,28 @@ export class NewsBulletinService {
     const out = path.join(workDir, name);
     const dur = await this.tts.probeDurationSeconds(audioPath).catch(() => 0);
     const seconds = Math.max(3, Math.min(15, Math.ceil(dur || 5)));
-    const safeHeader = header.replace(/:/g, '\\:').replace(/'/g, "\\'");
-    await execFileAsync(ffmpeg, [
-      '-hide_banner', '-loglevel', 'warning', '-y',
-      '-f', 'lavfi', '-i', `color=c=0x101828:s=1280x720:r=30`,
-      '-i', audioPath,
-      '-filter_complex', `[0:v]drawtext=text='${safeHeader}':fontcolor=white:fontsize=56:x=(w-text_w)/2:y=(h-text_h)/2[v];[1:a]atrim=0:${seconds},asetpts=N/SR/TB[a]`,
-      '-map', '[v]', '-map', '[a]',
-      '-t', String(seconds),
-      '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-      out,
-    ], { timeout: 120000 });
+    const logoPath = path.join(assetsDir(), 'FlowWire.png');
+    const hasLogo = await isPlayable(logoPath);
+    const args: string[] = ['-hide_banner', '-loglevel', 'warning', '-y',
+      '-f', 'lavfi', '-i', 'color=c=0x101010:s=1280x720:r=30'];
+    let idx = 1;
+    let logoIdx = -1;
+    if (hasLogo) { args.push('-loop', '1', '-framerate', '30', '-t', String(seconds), '-i', logoPath); logoIdx = idx++; }
+    args.push('-i', audioPath);
+    const audioIdx = idx++;
+    const filters: string[] = [];
+    if (logoIdx >= 0) {
+      filters.push('[0:v]format=yuv420p[vbase]');
+      filters.push(`[${logoIdx}:v]scale=920:520:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba[logo]`);
+      filters.push('[vbase][logo]overlay=(W-w)/2:(H-h)/2[v]');
+    } else {
+      const safeHeader = header.replace(/:/g, '\\:').replace(/'/g, "\\'");
+      filters.push(`[0:v]format=yuv420p,drawtext=text='${safeHeader}':fontcolor=white:fontsize=56:x=(w-text_w)/2:y=(h-text_h)/2[v]`);
+    }
+    filters.push(`[${audioIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=0:${seconds},asetpts=N/SR/TB[a]`);
+    args.push('-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]', '-t', String(seconds),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', out);
+    await execFileAsync(ffmpeg, args, { timeout: 120000 });
     return out;
   }
 }

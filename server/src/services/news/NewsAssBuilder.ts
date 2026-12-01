@@ -1,13 +1,13 @@
-import type { NewsArticle } from './NewsHeadlineService.js';
-
 export type NewsBeat = {
   start: number;
   end: number;
   title: string;
   body: string;
   imagePath?: string;
-  anchor?: boolean;
+  anchor?: boolean; // anchor/presenter beat (no story image window)
 };
+
+export type NewsImageWindow = { path: string; start: number; end: number };
 
 function esc(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/\{/g, '(').replace(/\}/g, ')').replace(/\r/g, '').replace(/\n/g, ' ').trim();
@@ -21,33 +21,61 @@ function fmtTime(seconds: number): string {
   return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
+function captionLine(body: string, title: string): string {
+  const text = (body || title || '').trim();
+  return text.split(/\s+/).filter(Boolean).join(' ');
+}
+
+function buildCaptionCrawl(text: string, playX: number, playY: number, durationSeconds: number): string {
+  const line = esc(text);
+  const pxPerChar = 22;
+  const y = Math.max(40, playY - 44);
+  const x1 = playX + 48;
+  const textWidth = Math.max(playX / 2, line.length * pxPerChar);
+  const available = Math.max(durationSeconds, 0.5);
+  const moveSeconds = Math.max(0.4, available - 0.25);
+  const x2 = -textWidth;
+  const endMs = Math.round(moveSeconds * 1000);
+  return `{\\q2\\move(${x1},${y},${x2},${y},0,${endMs})}${line}`;
+}
+
 export function buildNewsAss(opts: {
   width: number;
   height: number;
-  header: string;
   beats: NewsBeat[];
   totalSeconds: number;
-  anchorName?: string;
+  presenter?: string;
+  presenterStartSeconds?: number;
+  presenterEndSeconds?: number;
 }): string {
   const { width: w, height: h } = opts;
   const events: string[] = [];
-  events.push(`Dialogue: 4,${fmtTime(0)},${fmtTime(opts.totalSeconds)},Top,,0,0,0,,${esc(opts.header)}`);
-  if (opts.anchorName) {
-    events.push(`Dialogue: 4,${fmtTime(0)},${fmtTime(Math.min(6, opts.totalSeconds))},Anchor,,0,0,0,,${esc(opts.anchorName)}`);
-  }
 
   for (const b of opts.beats) {
     if (b.end <= b.start) continue;
     const start = fmtTime(b.start);
     const end = fmtTime(b.end);
+    // anchor beats: show presenter portrait window, no headline/caption crawl
     if (b.anchor) {
-      events.push(`Dialogue: 3,${start},${end},Anchor,,0,0,0,,${esc(b.title)}`);
-      if (b.body) events.push(`Dialogue: 2,${start},${end},Body,,0,0,0,,${esc(b.body)}`);
       continue;
     }
-    events.push(`Dialogue: 1,${start},${end},Headline,,0,0,0,,{\\b1}${esc(b.title)}`);
-    const body = esc(b.body.slice(0, 260));
-    if (body) events.push(`Dialogue: 0,${start},${end},Body,,0,0,0,,${body}`);
+    if (b.title?.trim()) {
+      events.push(`Dialogue: 0,${start},${end},Headline,,0,0,0,,{\\b1}${esc(b.title)}{\\b0}`);
+    }
+    const caption = captionLine(b.body, b.title);
+    if (caption && caption.toLowerCase() !== (b.title || '').trim().toLowerCase()) {
+      events.push(`Dialogue: 1,${start},${end},Caption,,0,0,0,,${buildCaptionCrawl(caption, w, h, b.end - b.start)}`);
+    }
+  }
+
+  if (opts.presenter?.trim()) {
+    const pStart = fmtTime(opts.presenterStartSeconds ?? 0);
+    const pEnd = fmtTime(opts.presenterEndSeconds ?? opts.totalSeconds);
+    events.push(`Dialogue: 2,${pStart},${pEnd},Presenter,,0,0,0,,${esc(opts.presenter.trim())}`);
+  }
+
+  if (events.length === 0) {
+    events.push(`Dialogue: 0,0:00:00.00,${fmtTime(opts.totalSeconds)},Headline,,0,0,0,,{\\b1}FlowWire News`);
   }
 
   return `[Script Info]
@@ -60,10 +88,9 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Top,DejaVu Sans,38,&H00FFFFFF,&H000000FF,&H00000000,&HCC000000,1,0,0,0,100,100,0,0,3,0,0,2,30,30,18,1
-Style: Headline,DejaVu Sans,42,&H00FFFFFF,&H000000FF,&H00000000,&HCC111827,1,0,0,0,100,100,0,0,3,0,0,2,50,420,118,1
-Style: Body,DejaVu Sans,30,&H00FFFFFF,&H000000FF,&H00000000,&HCC111827,0,0,0,0,100,100,0,0,3,0,0,2,50,420,58,1
-Style: Anchor,DejaVu Sans,34,&H0000D4FF,&H000000FF,&H00000000,&HCC000000,1,0,0,0,100,100,0,0,3,0,0,1,40,40,40,1
+Style: Headline,Liberation Sans,32,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,36,36,108,1
+Style: Caption,Liberation Sans,40,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,4,0,0,0,1
+Style: Presenter,Liberation Sans,18,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,9,24,24,16,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -71,16 +98,28 @@ ${events.join('\n')}
 `;
 }
 
-export function buildSimpleBeats(articles: NewsArticle[], opts: { intro?: string; outro?: string; secondsPerStory?: number; startOffset?: number }): { beats: NewsBeat[]; totalSeconds: number } {
+export function buildSimpleBeats(
+  articles: Array<{ title: string; summary: string; imageUrl?: string }>,
+  opts: { intro?: string; outro?: string; secondsPerStory?: number; introSeconds?: number; outroSeconds?: number },
+): { beats: NewsBeat[]; storyWindowStart: number; storyWindowEnd: number; totalSeconds: number } {
   const per = opts.secondsPerStory ?? 12;
-  const startOffset = opts.startOffset ?? 2;
+  const introSec = opts.introSeconds ?? 5;
+  const outroSec = opts.outroSeconds ?? 5;
   const beats: NewsBeat[] = [];
-  let t = startOffset;
-  if (opts.intro) { beats.push({ start: 0.5, end: Math.min(6, startOffset + 2), title: 'Breaking News', body: opts.intro, anchor: true }); }
+  let t = introSec;
   for (const a of articles) {
-    beats.push({ start: t, end: t + per - 0.4, title: a.title, body: a.summary || a.title, imagePath: undefined });
+    beats.push({ start: t, end: t + per - 0.3, title: a.title, body: a.summary || a.title, anchor: false });
     t += per;
   }
-  if (opts.outro) { beats.push({ start: t, end: t + 5, title: 'FlowWire News', body: opts.outro, anchor: true }); t += 6; }
-  return { beats, totalSeconds: Math.max(30, t + 2) };
+  const storyWindowStart = introSec;
+  const storyWindowEnd = Math.max(introSec + 1, t - 0.3);
+  // anchor intro/outro windows - no headline/caption; logo/portrait handled by video graph
+  if (introSec > 0.5) {
+    beats.unshift({ start: 0, end: introSec, title: '', body: opts.intro ?? '', anchor: true });
+  }
+  if (outroSec > 0.5) {
+    beats.push({ start: storyWindowEnd, end: storyWindowEnd + outroSec, title: '', body: opts.outro ?? '', anchor: true });
+  }
+  const totalSeconds = Math.max(30, storyWindowEnd + outroSec);
+  return { beats, storyWindowStart, storyWindowEnd, totalSeconds };
 }

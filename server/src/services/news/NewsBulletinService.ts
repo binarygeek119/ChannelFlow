@@ -3,14 +3,18 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import { KEYS } from '@/types/inject.js';
 import type { ISettingsDB } from '@/db/interfaces/ISettingsDB.js';
 import { globalOptions } from '@/globals.js';
 import { DefaultNewsSettings } from '@tunarr/types';
 import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
-import { buildNewsAss } from './NewsAssBuilder.js';
+import { buildNewsAss, buildSimpleBeats, type NewsBeat } from './NewsAssBuilder.js';
 import { NewsHeadlineService, type NewsArticle } from './NewsHeadlineService.js';
+import { NewsShowWriter, NewsAnchorName } from './NewsShowWriter.js';
+import { NewsTtsService } from './NewsTtsService.js';
+import { MusicPackService } from '@/services/MusicPackService.js';
 
 const execFileAsync = promisify(execFile);
 const logger = LoggerFactory.child({ className: 'NewsBulletinService' });
@@ -28,6 +32,7 @@ type Ledger = {
 function newsRoot(): string { return path.join(globalOptions().databaseDirectory, 'news'); }
 function bulletinsDir(): string { return path.join(newsRoot(), 'bulletins'); }
 function ledgerPath(): string { return path.join(newsRoot(), 'ledger.json'); }
+function assetsDir(): string { return path.resolve(process.cwd(), 'server/assets/news'); }
 
 async function readLedger(): Promise<Ledger> {
   try { return { keys: [], ...JSON.parse(await fs.readFile(ledgerPath(), 'utf8')) }; }
@@ -39,10 +44,26 @@ async function writeLedger(l: Ledger): Promise<void> {
 }
 
 function storyKey(a: NewsArticle): string { return `${a.title}||${a.summary}`.toLowerCase().slice(0, 300); }
-
 async function isPlayable(p?: string | null): Promise<boolean> {
   if (!p) return false;
   try { const st = await fs.stat(p); return st.isFile() && st.size > 10000; } catch { return false; }
+}
+
+async function downloadImage(url: string, dest: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'ChannelFlow-News/1.0' } });
+    if (!res.ok) return false;
+    const ct = res.headers.get('content-type') ?? '';
+    if (ct && !ct.startsWith('image/')) return false;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 1000) return false;
+    await fs.writeFile(dest, buf);
+    return true;
+  } catch { return false; }
+}
+
+function ffEscapeFilterPath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
 }
 
 @injectable()
@@ -52,6 +73,9 @@ export class NewsBulletinService {
   constructor(
     @inject(KEYS.SettingsDB) private settingsDB: ISettingsDB,
     @inject(NewsHeadlineService) private headlines: NewsHeadlineService,
+    @inject(NewsShowWriter) private showWriter: NewsShowWriter,
+    @inject(NewsTtsService) private tts: NewsTtsService,
+    @inject(MusicPackService) private musicPacks: MusicPackService,
   ) {}
 
   isRunningNow(): boolean { return this.running; }
@@ -73,11 +97,24 @@ export class NewsBulletinService {
   async run(opts?: { scheduled?: boolean; required?: boolean }): Promise<{ created: boolean; skipped: boolean; reason?: string; path?: string; newStoryCount: number }> {
     if (this.running) return { created: false, skipped: true, reason: 'Already running', newStoryCount: 0 };
     this.running = true;
+    try { return await this.runCore(opts); }
+    finally { this.running = false; }
+  }
+
+  private getFfmpegPath(): string {
+    const ffmpegSettings = this.settingsDB.ffmpegSettings() as any;
+    return ffmpegSettings.ffmpegExecutablePath ?? ffmpegSettings.ffmpegPath ?? 'ffmpeg';
+  }
+
+  private async pickBackgroundMusic(): Promise<string | null> {
     try {
-      return await this.runCore(opts);
-    } finally {
-      this.running = false;
-    }
+      const track = await this.musicPacks.pickActiveTrackPath().catch(() => null);
+      if (track) return track;
+      const dir = path.resolve(process.cwd(), 'web/public/audio/music');
+      const files = (await fs.readdir(dir)).filter((f) => /\.(mp3|wav|m4a|aac)$/i.test(f));
+      if (files.length === 0) return null;
+      return path.join(dir, files[Math.floor(Math.random() * files.length)]!);
+    } catch { return null; }
   }
 
   private async runCore(opts?: { scheduled?: boolean; required?: boolean }): Promise<{ created: boolean; skipped: boolean; reason?: string; path?: string; newStoryCount: number }> {
@@ -115,57 +152,167 @@ export class NewsBulletinService {
 
     await fs.mkdir(bulletinsDir(), { recursive: true });
     const stamp = dayjs().format('YYYYMMDD-HHmmss');
+    const workDir = path.join(bulletinsDir(), `work-${stamp}-${randomUUID().slice(0, 8)}`);
+    await fs.mkdir(workDir, { recursive: true });
     const outPath = path.join(bulletinsDir(), `news-${stamp}.mp4`);
-    const assPath = path.join(bulletinsDir(), `news-${stamp}.ass`);
-    const header = settings.header?.trim() || 'FlowWire News';
-    const { ass, totalSeconds } = buildNewsAss({ width: 1280, height: 720, header, articles: encoded, secondsPerStory: 12 });
-    await fs.writeFile(assPath, ass, 'utf8');
-
-    const ffmpegSettings = this.settingsDB.ffmpegSettings() as any;
-    const ffmpegPath = ffmpegSettings.ffmpegExecutablePath ?? ffmpegSettings.ffmpegPath ?? 'ffmpeg';
 
     try {
-      await execFileAsync(ffmpegPath, [
-        '-hide_banner', '-loglevel', 'warning', '-y',
-        '-f', 'lavfi', '-i', 'color=c=0x101010:s=1280x720:r=30',
-        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
-        '-vf', `ass=${assPath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'")}`,
-        '-t', String(Math.ceil(totalSeconds)),
-        '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-        '-shortest',
-        outPath,
-      ], { timeout: 180000 });
+      const header = settings.header?.trim() || 'FlowWire News';
+      const show = await this.showWriter.rewrite(header, encoded, settings as any);
+      const stories = show.stories.length > 0 ? show.stories : encoded;
+
+      // Download images
+      const imagePaths: Array<string | undefined> = [];
+      for (let i = 0; i < stories.length; i++) {
+        const url = stories[i]?.imageUrl;
+        if (!url) { imagePaths.push(undefined); continue; }
+        const ext = url.split('?')[0]?.match(/\.(jpg|jpeg|png|webp)$/i)?.[1]?.toLowerCase() ?? 'jpg';
+        const dest = path.join(workDir, `img-${i}.${ext}`);
+        imagePaths.push((await downloadImage(url, dest)) ? dest : undefined);
+      }
+
+      // Build script and TTS
+      const scriptParts = [show.intro, ...stories.map((s) => `${s.title}. ${s.summary}`), show.outro].filter(Boolean);
+      const script = scriptParts.join('\n\n');
+      const speechPath = settings.ttsEnabled === false ? null : await this.tts.synthesize(script, workDir);
+      const speechDur = speechPath ? await this.tts.probeDurationSeconds(speechPath) : 0;
+      const perStory = speechDur > 0 ? Math.max(8, Math.min(20, (speechDur - 10) / Math.max(1, stories.length))) : 12;
+
+      const { beats, totalSeconds } = buildSimpleBeats(stories, { intro: show.intro, outro: show.outro, secondsPerStory: perStory, startOffset: 4 });
+      // attach images to beats
+      let storyIdx = 0;
+      for (const b of beats) {
+        if (b.anchor) continue;
+        b.imagePath = imagePaths[storyIdx];
+        storyIdx++;
+      }
+
+      const assPath = path.join(workDir, 'news.ass');
+      await fs.writeFile(assPath, buildNewsAss({ width: 1280, height: 720, header, beats, totalSeconds, anchorName: NewsAnchorName }), 'utf8');
+
+      const ffmpeg = this.getFfmpegPath();
+      const music = await this.pickBackgroundMusic();
+      const introBumper = path.join(assetsDir(), 'FlowWire-intro.mp3');
+      const outroBumper = path.join(assetsDir(), 'FlowWire-outro.mp3');
+      const hasIntro = await isPlayableAudio(introBumper);
+      const hasOutro = await isPlayableAudio(outroBumper);
+      const hasMusic = music ? await isPlayableAudio(music) : false;
+      const hasSpeech = speechPath ? await isPlayableAudio(speechPath) : false;
+
+      const mainPath = path.join(workDir, 'main.mp4');
+      await this.renderMain({ ffmpeg, outPath: mainPath, assPath, totalSeconds, beats, music: hasMusic ? music! : null, speech: hasSpeech ? speechPath! : null });
+
+      // Concat intro/main/outro if bumpers exist
+      const segments: string[] = [];
+      if (hasIntro) segments.push(await this.renderBumper(ffmpeg, workDir, introBumper, 'intro.mp4', header));
+      segments.push(mainPath);
+      if (hasOutro) segments.push(await this.renderBumper(ffmpeg, workDir, outroBumper, 'outro.mp4', header));
+      if (segments.length === 1) {
+        await fs.copyFile(mainPath, outPath);
+      } else {
+        const concatList = path.join(workDir, 'concat.txt');
+        await fs.writeFile(concatList, segments.map((s) => `file '${s.replace(/'/g, "'\\''")}'`).join('\n'));
+        await execFileAsync(ffmpeg, ['-hide_banner', '-loglevel', 'warning', '-y', '-f', 'concat', '-safe', '0', '-i', concatList, '-c', 'copy', outPath], { timeout: 300000 });
+      }
+
+      for (const a of stories) { const k = storyKey(a); if (!seen.has(k)) ledger.keys.push(k); }
+      ledger.keys = ledger.keys.slice(-2000);
+      ledger.lastRunAt = ranAt; ledger.lastCreated = true; ledger.lastSkipReason = undefined;
+      ledger.lastVideoPath = outPath; ledger.lastNewStoryCount = newStories.length; ledger.lastEncodedStoryCount = stories.length;
+      await writeLedger(ledger);
+
+      try {
+        const files = (await fs.readdir(bulletinsDir())).filter((f) => f.endsWith('.mp4')).sort().reverse();
+        for (const f of files.slice(2)) await fs.rm(path.join(bulletinsDir(), f), { force: true }).catch(() => {});
+      } catch {}
+
+      logger.info({ outPath, encoded: stories.length }, 'Created news bulletin video');
+      return { created: true, skipped: false, path: outPath, newStoryCount: newStories.length };
     } catch (e) {
-      const reason = `FFmpeg failed to create news video: ${e instanceof Error ? e.message : String(e)}`;
+      const reason = `News bulletin render failed: ${e instanceof Error ? e.message : String(e)}`;
       logger.warn(e, 'News bulletin render failed');
       ledger.lastRunAt = ranAt; ledger.lastCreated = false; ledger.lastSkipReason = reason; ledger.lastNewStoryCount = newStories.length;
       await writeLedger(ledger);
-      await fs.rm(assPath, { force: true }).catch(() => {});
       return { created: false, skipped: true, reason, newStoryCount: newStories.length };
+    } finally {
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
-
-    for (const a of encoded) {
-      const k = storyKey(a);
-      if (!seen.has(k)) ledger.keys.push(k);
-    }
-    ledger.keys = ledger.keys.slice(-2000);
-    ledger.lastRunAt = ranAt;
-    ledger.lastCreated = true;
-    ledger.lastSkipReason = undefined;
-    ledger.lastVideoPath = outPath;
-    ledger.lastNewStoryCount = newStories.length;
-    ledger.lastEncodedStoryCount = encoded.length;
-    await writeLedger(ledger);
-    await fs.rm(assPath, { force: true }).catch(() => {});
-
-    // keep last 2 mp4s
-    try {
-      const files = (await fs.readdir(bulletinsDir())).filter((f) => f.endsWith('.mp4')).sort().reverse();
-      for (const f of files.slice(2)) await fs.rm(path.join(bulletinsDir(), f), { force: true }).catch(() => {});
-    } catch {}
-
-    logger.info({ outPath, encoded: encoded.length }, 'Created news bulletin video');
-    return { created: true, skipped: false, path: outPath, newStoryCount: newStories.length };
   }
+
+  private async renderMain(opts: { ffmpeg: string; outPath: string; assPath: string; totalSeconds: number; beats: NewsBeat[]; music: string | null; speech: string | null }): Promise<void> {
+    const { ffmpeg, outPath, assPath, totalSeconds, beats, music, speech } = opts;
+    const args: string[] = ['-hide_banner', '-loglevel', 'warning', '-y'];
+    // base
+    args.push('-f', 'lavfi', '-i', `color=c=0x101828:s=1280x720:r=30`);
+    let inputIdx = 1;
+    const imageInputs: Array<{ idx: number; beat: NewsBeat }> = [];
+    for (const b of beats) {
+      if (!b.imagePath) continue;
+      args.push('-loop', '1', '-t', String(Math.max(1, b.end - b.start + 1)), '-i', b.imagePath);
+      imageInputs.push({ idx: inputIdx++, beat: b });
+      if (imageInputs.length >= 8) break; // limit inputs
+    }
+
+    let speechIdx = -1;
+    let musicIdx = -1;
+    if (speech) { args.push('-i', speech); speechIdx = inputIdx++; }
+    if (music) { args.push('-stream_loop', '-1', '-i', music); musicIdx = inputIdx++; }
+    if (speechIdx < 0 && musicIdx < 0) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); musicIdx = inputIdx++; }
+
+    // video filter: base + image overlays
+    let v = `[0:v]format=yuv420p`;
+    let last = 'v0';
+    const filters: string[] = [`${v}[${last}]`];
+    imageInputs.forEach((im, n) => {
+      const next = `v${n + 1}`;
+      const start = im.beat.start.toFixed(2);
+      const end = im.beat.end.toFixed(2);
+      filters.push(`[${im.idx}:v]scale=420:260:force_original_aspect_ratio=decrease,pad=420:260:(ow-iw)/2:(oh-ih)/2:color=0x000000@0[img${n}]`);
+      filters.push(`[${last}][img${n}]overlay=W-w-40:120:enable='between(t,${start},${end})'[${next}]`);
+      last = next;
+    });
+    const assEsc = ffEscapeFilterPath(assPath);
+    filters.push(`[${last}]ass='${assEsc}'[vout]`);
+
+    // audio filter
+    const af: string[] = [];
+    let aout = 'aout';
+    if (speechIdx >= 0 && musicIdx >= 0) {
+      af.push(`[${musicIdx}:a]volume=0.18,atrim=0:${totalSeconds},asetpts=N/SR/TB[bg]`);
+      af.push(`[${speechIdx}:a]atrim=0:${totalSeconds},asetpts=N/SR/TB,apad[sp]`);
+      af.push(`[bg][sp]amix=inputs=2:duration=first:dropout_transition=2[${aout}]`);
+    } else if (speechIdx >= 0) {
+      af.push(`[${speechIdx}:a]atrim=0:${totalSeconds},asetpts=N/SR/TB,apad[${aout}]`);
+    } else {
+      af.push(`[${musicIdx}:a]volume=0.25,atrim=0:${totalSeconds},asetpts=N/SR/TB[${aout}]`);
+    }
+
+    args.push('-filter_complex', [...filters, ...af].join(';'));
+    args.push('-map', '[vout]', '-map', `[${aout}]`);
+    args.push('-t', String(Math.ceil(totalSeconds)));
+    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-shortest', outPath);
+    await execFileAsync(ffmpeg, args, { timeout: 300000, maxBuffer: 10 * 1024 * 1024 });
+  }
+
+  private async renderBumper(ffmpeg: string, workDir: string, audioPath: string, name: string, header: string): Promise<string> {
+    const out = path.join(workDir, name);
+    const dur = await this.tts.probeDurationSeconds(audioPath).catch(() => 0);
+    const seconds = Math.max(3, Math.min(15, Math.ceil(dur || 5)));
+    const safeHeader = header.replace(/:/g, '\\:').replace(/'/g, "\\'");
+    await execFileAsync(ffmpeg, [
+      '-hide_banner', '-loglevel', 'warning', '-y',
+      '-f', 'lavfi', '-i', `color=c=0x101828:s=1280x720:r=30`,
+      '-i', audioPath,
+      '-filter_complex', `[0:v]drawtext=text='${safeHeader}':fontcolor=white:fontsize=56:x=(w-text_w)/2:y=(h-text_h)/2[v];[1:a]atrim=0:${seconds},asetpts=N/SR/TB[a]`,
+      '-map', '[v]', '-map', '[a]',
+      '-t', String(seconds),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
+      out,
+    ], { timeout: 120000 });
+    return out;
+  }
+}
+
+async function isPlayableAudio(p: string): Promise<boolean> {
+  try { const st = await fs.stat(p); return st.isFile() && st.size > 1000; } catch { return false; }
 }

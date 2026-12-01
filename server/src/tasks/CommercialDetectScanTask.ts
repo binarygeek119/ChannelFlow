@@ -23,6 +23,7 @@ export class CommercialDetectScanTask extends SimpleTask {
     @inject(CommercialDetectService) private commercialDetectService: CommercialDetectService,
   ) {
     super();
+    this.logLevel = 'info';
   }
 
   protected async runInternal(): Promise<void> {

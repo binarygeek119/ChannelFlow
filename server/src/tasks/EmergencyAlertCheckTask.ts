@@ -31,6 +31,7 @@ export class EmergencyAlertCheckTask extends SimpleTask {
 
   constructor(@inject(KEYS.SettingsDB) private settingsDB: ISettingsDB) {
     super();
+    this.logLevel = 'info';
   }
 
   protected async runInternal(): Promise<void> {

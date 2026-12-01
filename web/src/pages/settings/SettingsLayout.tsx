@@ -47,6 +47,11 @@ export function SettingsLayout({ currentTab = '/general' }: Props) {
               value="/scanner"
               to="/settings/scanner"
             />
+            <RouterTabLink
+              label={t`Music Packs`}
+              value="/music-packs"
+              to="/settings/music-packs"
+            />
             <RouterTabLink label={t`HDHR`} value="/hdhr" to="/settings/hdhr" />
             <RouterTabLink
               label={t`Features`}

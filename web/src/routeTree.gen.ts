@@ -35,6 +35,7 @@ import { Route as SettingsSourcesRouteImport } from './routes/settings/sources';
 import { Route as SettingsScannerRouteImport } from './routes/settings/scanner';
 import { Route as SettingsQuickpinRouteImport } from './routes/settings/quickpin';
 import { Route as SettingsOffairRouteImport } from './routes/settings/offair';
+import { Route as SettingsMusicPacksRouteImport } from './routes/settings/music-packs';
 import { Route as SettingsHdhrRouteImport } from './routes/settings/hdhr';
 import { Route as SettingsGeneralRouteImport } from './routes/settings/general';
 import { Route as SettingsFfmpegRouteImport } from './routes/settings/ffmpeg';
@@ -206,6 +207,11 @@ const SettingsQuickpinRoute = SettingsQuickpinRouteImport.update({
 const SettingsOffairRoute = SettingsOffairRouteImport.update({
   id: '/offair',
   path: '/offair',
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsMusicPacksRoute = SettingsMusicPacksRouteImport.update({
+  id: '/music-packs',
+  path: '/music-packs',
   getParentRoute: () => SettingsRoute,
 } as any);
 const SettingsHdhrRoute = SettingsHdhrRouteImport.update({
@@ -470,6 +476,7 @@ export interface FileRoutesByFullPath {
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
+  '/settings/music-packs': typeof SettingsMusicPacksRoute;
   '/settings/offair': typeof SettingsOffairRoute;
   '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
@@ -538,6 +545,7 @@ export interface FileRoutesByTo {
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
+  '/settings/music-packs': typeof SettingsMusicPacksRoute;
   '/settings/offair': typeof SettingsOffairRoute;
   '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
@@ -607,6 +615,7 @@ export interface FileRoutesById {
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
+  '/settings/music-packs': typeof SettingsMusicPacksRoute;
   '/settings/offair': typeof SettingsOffairRoute;
   '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
@@ -679,6 +688,7 @@ export interface FileRouteTypes {
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
+    | '/settings/music-packs'
     | '/settings/offair'
     | '/settings/quickpin'
     | '/settings/scanner'
@@ -747,6 +757,7 @@ export interface FileRouteTypes {
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
+    | '/settings/music-packs'
     | '/settings/offair'
     | '/settings/quickpin'
     | '/settings/scanner'
@@ -815,6 +826,7 @@ export interface FileRouteTypes {
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
+    | '/settings/music-packs'
     | '/settings/offair'
     | '/settings/quickpin'
     | '/settings/scanner'
@@ -1074,6 +1086,13 @@ declare module '@tanstack/react-router' {
       path: '/offair';
       fullPath: '/settings/offair';
       preLoaderRoute: typeof SettingsOffairRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    '/settings/music-packs': {
+      id: '/settings/music-packs';
+      path: '/music-packs';
+      fullPath: '/settings/music-packs';
+      preLoaderRoute: typeof SettingsMusicPacksRouteImport;
       parentRoute: typeof SettingsRoute;
     };
     '/settings/hdhr': {
@@ -1383,6 +1402,7 @@ interface SettingsRouteChildren {
   SettingsFfmpegRoute: typeof SettingsFfmpegRoute;
   SettingsGeneralRoute: typeof SettingsGeneralRoute;
   SettingsHdhrRoute: typeof SettingsHdhrRoute;
+  SettingsMusicPacksRoute: typeof SettingsMusicPacksRoute;
   SettingsOffairRoute: typeof SettingsOffairRoute;
   SettingsQuickpinRoute: typeof SettingsQuickpinRoute;
   SettingsScannerRoute: typeof SettingsScannerRoute;
@@ -1402,6 +1422,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsFfmpegRoute: SettingsFfmpegRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsHdhrRoute: SettingsHdhrRoute,
+  SettingsMusicPacksRoute: SettingsMusicPacksRoute,
   SettingsOffairRoute: SettingsOffairRoute,
   SettingsQuickpinRoute: SettingsQuickpinRoute,
   SettingsScannerRoute: SettingsScannerRoute,

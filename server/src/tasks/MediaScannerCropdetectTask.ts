@@ -24,6 +24,7 @@ export class MediaScannerCropdetectTask extends SimpleTask {
     @inject(MediaScannerService) private mediaScannerService: MediaScannerService,
   ) {
     super();
+    this.logLevel = 'info';
   }
 
   protected async runInternal(): Promise<void> {

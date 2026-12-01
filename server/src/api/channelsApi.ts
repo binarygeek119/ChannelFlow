@@ -728,6 +728,7 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         response: {
           200: z.array(ChannelLineupSchema),
           400: z.string(),
+          503: z.string(),
         },
       },
     },
@@ -738,9 +739,16 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         return res.status(400).send('Invalid date range');
       }
 
-      return res
-        .status(200)
-        .send(await req.serverCtx.guideService.getAllChannelGuides(dateRange));
+      try {
+        return res
+          .status(200)
+          .send(await req.serverCtx.guideService.getAllChannelGuides(dateRange));
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('Still waiting for guide to generate')) {
+          return res.status(503).send('Guide is still generating');
+        }
+        throw e;
+      }
     },
   );
 

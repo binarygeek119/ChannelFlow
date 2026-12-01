@@ -254,6 +254,10 @@ export const presetsApi: RouterPluginAsyncCallback = async (fastify) => {
         `/web/${presetLogo}`,
         preset.id,
       );
+      if (preset.id === 'channelflow-weatherstar' || preset.id === 'channelflow-flowwire') {
+        channel.onDemand = { enabled: true };
+        channel.stealth = false;
+      }
       await req.serverCtx.channelDB.saveChannel(channel);
       await req.serverCtx.m3uService.regenerateCache();
 

@@ -1,24 +1,12 @@
 import { inject, injectable } from 'inversify';
-import { XMLParser } from 'fast-xml-parser';
 import { KEYS } from '@/types/inject.js';
 import type { ISettingsDB } from '@/db/interfaces/ISettingsDB.js';
 import { DefaultNewsSettings } from '@tunarr/types';
 import { InjectLogger } from '@/util/inject.js';
 import type { Logger } from '@/util/logging/LoggerFactory.js';
+import { NewsBulletinService } from '@/services/news/NewsBulletinService.js';
 import { SimpleTask } from './Task.js';
 import { simpleTaskDef } from './TaskRegistry.ts';
-
-const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
-function asArray<T>(v: T | T[] | undefined): T[] { if (v === undefined) return []; return Array.isArray(v) ? v : [v]; }
-
-function extractHeadlines(xml: string, limit: number) {
-  const parsed = parser.parse(xml) as any;
-  const channel = parsed?.rss?.channel ?? parsed?.feed;
-  let items: any[] = [];
-  if (Array.isArray(channel)) items = channel.flatMap((c) => asArray(c?.item ?? c?.entry));
-  else items = asArray(channel?.item ?? channel?.entry);
-  return items.slice(0, limit).map((item) => String(item?.title?.['#text'] ?? item?.title ?? '')).filter(Boolean);
-}
 
 function parseBulletinHours(value: string | undefined): number[] {
   return (value ?? '')
@@ -36,7 +24,10 @@ export class NewsBulletinGenerateTask extends SimpleTask {
 
   @InjectLogger() declare protected readonly logger: Logger;
 
-  constructor(@inject(KEYS.SettingsDB) private settingsDB: ISettingsDB) {
+  constructor(
+    @inject(KEYS.SettingsDB) private settingsDB: ISettingsDB,
+    @inject(NewsBulletinService) private newsBulletinService: NewsBulletinService,
+  ) {
     super();
     this.logLevel = 'info';
   }
@@ -56,38 +47,11 @@ export class NewsBulletinGenerateTask extends SimpleTask {
       return;
     }
 
-    const feeds = (settings.feeds ?? []).filter((f: any) => f?.enabled && f?.url);
-    if (feeds.length === 0) {
-      this.logger.warn('News bulletin generation skipped: no enabled news feeds configured');
-      return;
+    const result = await this.newsBulletinService.run({ scheduled: true });
+    if (result.skipped) {
+      this.logger.info('News bulletin skipped: %s', result.reason ?? 'unknown');
+    } else if (result.created) {
+      this.logger.info('News bulletin created: %s (%d new stories)', result.path, result.newStoryCount);
     }
-
-    let totalHeadlines = 0;
-    for (const feed of feeds.slice(0, 10)) {
-      try {
-        const res = await fetch(feed.url, { signal: AbortSignal.timeout(15000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const xml = await res.text();
-        totalHeadlines += extractHeadlines(xml, settings.articleCount ?? 8).length;
-      } catch (e) {
-        this.logger.warn(e, 'Failed to fetch news feed %s', feed.url);
-      }
-    }
-
-    const minStories = Math.max(1, Number(settings.minimumNewStories ?? 1));
-    if (totalHeadlines < minStories) {
-      this.logger.info(
-        'News bulletin generation skipped: %d stories available, minimum required is %d; waiting for next bulletin hour',
-        totalHeadlines,
-        minStories,
-      );
-      return;
-    }
-
-    this.logger.info(
-      'News bulletin generation triggered: %d stories available (minimum %d). Video generation pipeline is not fully implemented in v4 yet.',
-      totalHeadlines,
-      minStories,
-    );
   }
 }

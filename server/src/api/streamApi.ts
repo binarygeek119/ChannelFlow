@@ -26,6 +26,8 @@ import { isNextEnabled } from '@/services/NextTranscodingService.js';
 import z from 'zod/v4';
 import { container } from '../container.ts';
 import { WeatherStarStreamService, isWeatherStarChannel } from '../services/WeatherStarStreamService.ts';
+import { FlowWireStreamService, isFlowWireChannel } from '../services/news/FlowWireStreamService.ts';
+import { NewsBulletinService } from '../services/news/NewsBulletinService.ts';
 
 // Inject X-TIMESTAMP-MAP after the WEBVTT header line so AVPlayer/IINA
 // can sync subtitle cue timestamps to the video MPEG-TS PTS clock.
@@ -167,6 +169,24 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         return res.type('video/mp2t').send(proc.stdout);
       }
 
+      if (isFlowWireChannel(channel.name)) {
+        const ffmpegSettings = req.serverCtx.settings.ffmpegSettings();
+        const ffmpegPath = (ffmpegSettings as any).ffmpegExecutablePath ?? (ffmpegSettings as any).ffmpegPath ?? 'ffmpeg';
+        const bulletinSvc = container.get(NewsBulletinService);
+        const flowWireSvc = container.get(FlowWireStreamService);
+        let videoPath = await bulletinSvc.resolvePlayableVideoPath();
+        if (!videoPath) {
+          void bulletinSvc.run({ required: true }).catch((e) => logger.warn(e, 'FlowWire bulletin generation failed'));
+          const proc = flowWireSvc.createPlaceholderMpegTs({ ffmpegPath, message: 'Generating news bulletin...' });
+          req.raw.on('close', () => { try { proc.kill('SIGKILL'); } catch {} });
+          return res.type('video/mp2t').send(proc.stdout);
+        }
+        const proc = flowWireSvc.createMpegTsLoop({ ffmpegPath, videoPath });
+        req.raw.on('close', () => { try { proc.kill('SIGKILL'); } catch {} });
+        proc.on('error', (e) => logger.error(e, 'FlowWire mpegts error'));
+        return res.type('video/mp2t').send(proc.stdout);
+      }
+
       const sessionResult =
         await req.serverCtx.sessionManager.getOrCreateConcatSession(
           channel.uuid,
@@ -298,7 +318,8 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         return res.status(404).send();
       }
       const wsSvc = container.get(WeatherStarStreamService);
-      const dir = wsSvc.getHlsDir(req.params.id);
+      const fwSvc = container.get(FlowWireStreamService);
+      const dir = wsSvc.getHlsDir(req.params.id) ?? fwSvc.getHlsDir(req.params.id);
       if (!dir) {
         return res.status(404).send();
       }
@@ -516,6 +537,44 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         } catch (e) {
           logger.error(e, 'WeatherStar HLS playlist read failed');
           return res.status(503).send('WeatherStar stream not ready');
+        }
+      }
+
+      if (isFlowWireChannel(channel.name)) {
+        const ffmpegSettings = req.serverCtx.settings.ffmpegSettings();
+        const ffmpegPath = (ffmpegSettings as any).ffmpegExecutablePath ?? (ffmpegSettings as any).ffmpegPath ?? 'ffmpeg';
+        const bulletinSvc = container.get(NewsBulletinService);
+        const flowWireSvc = container.get(FlowWireStreamService);
+        let videoPath = await bulletinSvc.resolvePlayableVideoPath();
+        if (!videoPath) {
+          void bulletinSvc.run({ required: true }).catch((e) => logger.warn(e, 'FlowWire bulletin generation failed'));
+          const entry = await flowWireSvc.getOrCreatePlaceholderHls({ channelId: channel.uuid, ffmpegPath, message: 'Generating news bulletin...' });
+          for (let i = 0; i < 40; i++) {
+            try { const st = await fs.stat(entry.playlistPath); if (st.size > 0) break; } catch {}
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          try {
+            let body = await fs.readFile(entry.playlistPath, 'utf8');
+            const origin = `${req.protocol}://${req.host}`;
+            body = body.replace(/^(seg_\d+\.ts)$/gm, `${origin}/stream/channels/${channel.uuid}/weatherstar/$1`);
+            return res.type('application/vnd.apple.mpegurl').send(body);
+          } catch {
+            return res.status(503).send('FlowWire stream not ready');
+          }
+        }
+        const entry = await flowWireSvc.getOrCreateHls({ channelId: channel.uuid, ffmpegPath, videoPath });
+        for (let i = 0; i < 40; i++) {
+          try { const st = await fs.stat(entry.playlistPath); if (st.size > 0) break; } catch {}
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        try {
+          let body = await fs.readFile(entry.playlistPath, 'utf8');
+          const origin = `${req.protocol}://${req.host}`;
+          body = body.replace(/^(seg_\d+\.ts)$/gm, `${origin}/stream/channels/${channel.uuid}/weatherstar/$1`);
+          return res.type('application/vnd.apple.mpegurl').send(body);
+        } catch (e) {
+          logger.error(e, 'FlowWire HLS playlist read failed');
+          return res.status(503).send('FlowWire stream not ready');
         }
       }
 

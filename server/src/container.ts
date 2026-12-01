@@ -37,6 +37,9 @@ import { M3uService } from './services/M3UService.ts';
 import { ChannelAiSchedulerService } from './services/ChannelAiSchedulerService.ts';
 import { MusicPackService } from './services/MusicPackService.ts';
 import { WeatherStarStreamService } from './services/WeatherStarStreamService.ts';
+import { NewsHeadlineService } from './services/news/NewsHeadlineService.ts';
+import { NewsBulletinService } from './services/news/NewsBulletinService.ts';
+import { FlowWireStreamService } from './services/news/FlowWireStreamService.ts';
 import { MediaSourceLibraryRefresher } from './services/MediaSourceLibraryRefresher.js';
 import { MeilisearchService } from './services/MeilisearchService.ts';
 import { NoopWorkerPool } from './services/NoopWorkerPool.ts';
@@ -117,6 +120,9 @@ const RootModule = new ContainerModule(({ bind }) => {
   bind(ChannelAiSchedulerService).toSelf().inSingletonScope();
   bind(MusicPackService).toSelf().inSingletonScope();
   bind(WeatherStarStreamService).toSelf().inSingletonScope();
+  bind(NewsHeadlineService).toSelf().inSingletonScope();
+  bind(NewsBulletinService).toSelf().inSingletonScope();
+  bind(FlowWireStreamService).toSelf().inSingletonScope();
 
   container
     .bind<Factory<MediaSourceApiFactory>>(KEYS.MediaSourceApiFactory)

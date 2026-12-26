@@ -96,9 +96,6 @@ const sections: CreditSection[] = [
         <CreditLink href="https://github.com/ErsatzTV/next">ErsatzTV/next</CreditLink> — ffpipeline capability-driven decoder selection
       </>,
       <>
-        <CreditLink href="https://github.com/ErsatzTV/legacy">ErsatzTV/legacy</CreditLink> — original ErsatzTV server
-      </>,
-      <>
         <CreditLink href="https://github.com/liam8888999/ErsatzTV-Filler">ErsatzTV-Filler</CreditLink> by{' '}
         <CreditLink href="https://github.com/liam8888999">liam8888999</CreditLink> — weather, news, and offline filler
       </>,

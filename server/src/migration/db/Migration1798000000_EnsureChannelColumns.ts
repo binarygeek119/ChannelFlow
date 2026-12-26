@@ -13,6 +13,10 @@ export const Migration1798000000_EnsureChannelColumns: TunarrDatabaseMigrationWi
     kyselyOnly: false,
     fullCopy: false,
     noTransaction: true,
+    // DrizzleMigrator executes upDrizzle for non-kyselyOnly migrations.
+    async up() {
+      // no-op
+    },
     upDrizzle(db) {
       const existing = db.all(
         sql.raw('PRAGMA table_info(`channel`)'),

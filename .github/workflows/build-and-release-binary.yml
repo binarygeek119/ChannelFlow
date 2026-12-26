@@ -2,8 +2,6 @@ name: Build & Publish Binaries
 
 on:
   workflow_dispatch:
-  release:
-    types: [created]
   push:
     tags:
       - v[0-9]+.[0-9]+.[0-9]+*
@@ -12,7 +10,7 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Use Latest Corepack
         run: |
@@ -23,7 +21,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22.13.0
+          node-version: 22.23.4
           cache: "pnpm"
 
       - name: Install dependencies
@@ -49,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6 # Checkout code from repository
+        uses: actions/checkout@v7 # Checkout code from repository
 
       - uses: ilammy/setup-nasm@v1
 
@@ -62,7 +60,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22.13.0
+          node-version: 22.23.4
           cache: "pnpm"
 
       - name: Install dependencies
@@ -119,7 +117,7 @@ jobs:
     runs-on: ${{matrix.os.runner}}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6 # Checkout code from repository
+        uses: actions/checkout@v7 # Checkout code from repository
 
       - name: Use Latest Corepack
         run: |
@@ -130,7 +128,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22.13.0
+          node-version: 22.23.4
           cache: "pnpm"
 
       - name: Install dependencies
@@ -244,8 +242,23 @@ jobs:
             exit 1
           fi
 
-          xcrun stapler staple Tunarr.dmg
-          xcrun stapler validate Tunarr.dmg
+          # Stapling fetches the ticket from Apple's CloudKit, which drops
+          # connections intermittently (stapler error 68). Retry with a
+          # linear backoff; the ticket already exists once notarization is
+          # Accepted, so retrying is safe.
+          max_attempts=6
+          for attempt in $(seq 1 "$max_attempts"); do
+            if xcrun stapler staple Tunarr.dmg && xcrun stapler validate Tunarr.dmg; then
+              break
+            fi
+            if (( attempt == max_attempts )); then
+              echo "::error::Stapling failed after $max_attempts attempts."
+              exit 1
+            fi
+            delay=$(( attempt * 30 ))
+            echo "::warning::Stapling failed (attempt $attempt/$max_attempts). Retrying in ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Finalize
         shell: bash

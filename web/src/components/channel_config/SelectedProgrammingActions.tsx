@@ -1,3 +1,4 @@
+import { shellHeaderHeightCss } from '@/components/ui/patterns/AppShell';
 import { useAddSelectedItems } from '@/hooks/programming_controls/useAddProgramming.ts';
 import { useCurrentMediaSourceAndView } from '@/store/programmingSelector/selectors.ts';
 import type { SelectedMedia } from '@/store/programmingSelector/store.ts';
@@ -14,7 +15,6 @@ import {
 import { isNil } from 'lodash-es';
 import { useSnackbar } from 'notistack';
 import { useCallback, useState } from 'react';
-import { match, P } from 'ts-pattern';
 import { Imported } from '../../helpers/constants.ts';
 import {
   defaultLibrarySearchFilter,
@@ -73,25 +73,34 @@ export default function SelectedProgrammingActions({
             currentSearchRequest?.filter ??
             defaultLibrarySearchFilter(selectedServer, library),
         }).then((res) => {
-          const selectedMedia = res.map((program) =>
-            match(program)
-              .returnType<SelectedMedia>()
-              .with({ sourceType: 'local' }, () => ({
-                type: 'local',
-                id: program.uuid,
-                mediaSource: selectedServer,
-              }))
-              .with({ sourceType: P._ }, (other) => ({
-                type: other.sourceType,
-                id: program.uuid,
-                mediaSource: selectedServer,
-                libraryId:
-                  selectedLibrary?.type === Imported
-                    ? selectedLibrary?.view.id
-                    : '',
-              }))
-              .exhaustive(),
-          );
+          const selectedMedia = res.flatMap((program): SelectedMedia[] => {
+            switch (program.sourceType) {
+              case 'local':
+                return [
+                  {
+                    type: 'local',
+                    id: program.uuid,
+                    mediaSource: selectedServer,
+                  },
+                ];
+              case 'plex':
+              case 'jellyfin':
+              case 'emby':
+                return [
+                  {
+                    type: program.sourceType,
+                    id: program.uuid,
+                    mediaSource: selectedServer,
+                    libraryId:
+                      selectedLibrary?.type === Imported
+                        ? selectedLibrary?.view.id
+                        : '',
+                  },
+                ];
+              case 'remote_stream':
+                return [];
+            }
+          });
           addSelectedMedia(selectedMedia);
           addKnownMediaForServer(selectedServer.id, res);
         });
@@ -136,7 +145,7 @@ export default function SelectedProgrammingActions({
         justifyContent: 'start',
         alignItems: 'center',
         position: 'sticky',
-        top: '64px',
+        top: (theme) => shellHeaderHeightCss(theme.sizes.shellBarHeight),
         backgroundColor: (theme) =>
           darkMode ? theme.palette.background.paper : theme.palette.grey[400],
         zIndex: 9,

@@ -4,16 +4,24 @@ import type { OutputFormat } from '@/ffmpeg/builder/constants.js';
 import type { OnDemandChannelService } from '@/services/OnDemandChannelService.js';
 import type { PlayerContext } from '@/stream/PlayerStreamContext.js';
 import type { StreamProgramCalculator } from '@/stream/StreamProgramCalculator.js';
+import { Result } from '@/types/result.js';
+import dayjs from 'dayjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import tmp from 'tmp';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { GetSegmentStreamEndsTask } from '@/ffmpeg/GetSegmentStreamEnds.js';
+import { MeasureAudioEncoderLeadTask } from '@/ffmpeg/MeasureAudioEncoderLeadTask.js';
 import { ProgramStream } from '../ProgramStream.ts';
-import { HlsSession } from './HlsSession.js';
+import { StartWaitCapMs } from './BaseHlsSession.js';
+import type { HlsSessionOptions } from './HlsSession.js';
+import { HlsSession, nextProgramPtsOffset } from './HlsSession.js';
 
 vi.mock('@/util/logging/LoggerFactory.js', () => ({
   LoggerFactory: {
     child: () => ({
+      bindings: () => ({}),
+      setBindings: vi.fn(),
       debug: vi.fn(),
       error: vi.fn(),
       info: vi.fn(),
@@ -27,6 +35,7 @@ vi.mock('@/stream/ConnectionTracker.ts', () => {
   return {
     ConnectionTracker: class {
       on = vi.fn();
+      cancelCleanup = vi.fn();
       recordHeartbeat = vi.fn();
       removeStaleConnections = vi.fn(() => []);
     },
@@ -35,14 +44,23 @@ vi.mock('@/stream/ConnectionTracker.ts', () => {
 
 const channelUuid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
-function makeSession(transcodeDirectory: string): HlsSession {
+type MakeSessionOverrides = {
+  streamMode?: HlsSessionOptions['streamMode'];
+  transcodeConfig?: Partial<ChannelOrmWithTranscodeConfig['transcodeConfig']>;
+  settingsDB?: ISettingsDB;
+};
+
+function makeSession(
+  transcodeDirectory: string,
+  overrides: MakeSessionOverrides = {},
+): HlsSession {
   const channel = {
     uuid: channelUuid,
-    transcodeConfig: {},
+    transcodeConfig: overrides.transcodeConfig ?? {},
   } as ChannelOrmWithTranscodeConfig;
 
   const options = {
-    streamMode: 'hls' as const,
+    streamMode: overrides.streamMode ?? 'hls',
     initialSegmentCount: 2,
     transcodeDirectory,
   };
@@ -51,7 +69,7 @@ function makeSession(transcodeDirectory: string): HlsSession {
     channel,
     options,
     {} as StreamProgramCalculator,
-    {} as ISettingsDB,
+    overrides.settingsDB ?? ({} as ISettingsDB),
     {} as OnDemandChannelService,
     (() => ({}) as unknown as ProgramStream) as (
       ctx: PlayerContext,
@@ -123,17 +141,7 @@ describe('HlsSession', () => {
       expect(trimResult!.playlist).toContain('#EXT-X-MEDIA-SEQUENCE:20');
     });
 
-    test('a client that has only ever requested an old video segment does not drag down the subtitle floor', async () => {
-      // Regression test for the "media sequence changed unexpectedly: 24 ->
-      // 13" bug: before BaseHlsSession tracked video/subtitle segment
-      // numbers independently, the default trim floor
-      // (`minSegmentRequested`) was a single per-IP value shared across
-      // both numbering spaces. A client that connected but has so far only
-      // fetched an old, low-numbered video segment would report that low
-      // number as its "last requested segment" — which then incorrectly
-      // became part of the *subtitle* trim's floor too, even though it has
-      // nothing to do with subtitle segment numbers, dragging the reported
-      // sequence back down on the next poll.
+    test('trims a long subtitle playlist to its newest 20 segments', async () => {
       const session = makeSession(dir.name);
       const workingDir = session.workingDirectory;
       await fs.mkdir(workingDir, { recursive: true });
@@ -149,17 +157,10 @@ describe('HlsSession', () => {
       }
       await fs.writeFile(path.join(workingDir, 'subs.m3u8'), lines.join('\n'));
 
-      // Client A has been following subtitles and is caught up.
-      session.onSegmentRequested('192.168.1.1', 'sub000050.vtt');
-      // Client B is lagging behind on video and hasn't touched subtitles.
-      session.onSegmentRequested('192.168.1.2', 'data000015.ts');
-
       const result = await session.trimSubtitlePlaylist();
       expect(result.isSuccess()).toBe(true);
       const trimResult = result.get();
       expect(trimResult).toBeDefined();
-      // Floor should come from client A's subtitle position (50), not
-      // client B's unrelated low video number (15).
       expect(trimResult!.sequence).toBe(40);
     });
   });
@@ -175,7 +176,7 @@ describe('HlsSession', () => {
       dir.removeCallback();
     });
 
-    test('never lists a segment below the pruning floor', async () => {
+    test('lists only segments that pruning kept', async () => {
       const session = makeSession(dir.name);
 
       // startInternal() sets the playlist start that trimPlaylist() needs.
@@ -210,18 +211,18 @@ describe('HlsSession', () => {
         lines.join('\n'),
       );
 
-      session.onSegmentRequested('10.0.0.1', 'data000050.ts');
       expect((await session.trimPlaylist()).get()?.sequence).toBe(40);
 
-      // Let the prune finish removing everything below 40.
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      const onDisk = (await fs.readdir(workingDir))
-        .filter((f) => f.startsWith('data'))
-        .sort();
-      expect(onDisk[0]).toBe('data000040.ts');
+      // The prune runs in the background, so wait for it to remove everything
+      // below 40.
+      const onDisk = await vi.waitFor(async () => {
+        const files = (await fs.readdir(workingDir))
+          .filter((f) => f.startsWith('data'))
+          .sort();
+        expect(files[0]).toBe('data000040.ts');
+        return files;
+      });
 
-      // The client rewinds into the range pruning just deleted.
-      session.onSegmentRequested('10.0.0.1', 'data000020.ts');
       const playlist = (await session.trimPlaylist()).get()?.playlist ?? '';
       const listed = [...playlist.matchAll(/data\d{6}\.ts/g)]
         .map((m) => m[0])
@@ -231,6 +232,135 @@ describe('HlsSession', () => {
       for (const file of listed) {
         expect(onDisk).toContain(file);
       }
+    });
+  });
+
+  describe('audio encoder lead prefetch', () => {
+    let dir: tmp.DirResult;
+
+    const settingsDB = {
+      ffmpegSettings: () => ({ ffmpegExecutablePath: '/usr/bin/ffmpeg' }),
+    } as unknown as ISettingsDB;
+
+    const transcodeConfig = {
+      audioFormat: 'aac',
+      audioSampleRate: 48,
+      audioChannels: 2,
+    } as const;
+
+    type PrefetchInternals = {
+      startInternal(): Promise<void>;
+      getAudioEncoderLead(): Promise<number>;
+      getPtsOffset(): Promise<number>;
+    };
+
+    beforeEach(() => {
+      dir = tmp.dirSync({ unsafeCleanup: true });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      dir.removeCallback();
+    });
+
+    test('measures once when an hls session starts and reuses the result', async () => {
+      const run = vi
+        .spyOn(MeasureAudioEncoderLeadTask.prototype, 'run')
+        .mockResolvedValue(Result.success(1920));
+      const session = makeSession(dir.name, { settingsDB, transcodeConfig });
+      const internals = session as unknown as PrefetchInternals;
+
+      await internals.startInternal();
+
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run).toHaveBeenCalledWith({
+        encoder: 'aac',
+        sampleRateKhz: 48,
+        channels: 2,
+      });
+
+      // A program boundary reads the cached measurement.
+      await expect(internals.getAudioEncoderLead()).resolves.toBe(1920);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not measure for hls_direct_v2', async () => {
+      const run = vi.spyOn(MeasureAudioEncoderLeadTask.prototype, 'run');
+      const session = makeSession(dir.name, {
+        streamMode: 'hls_direct_v2',
+        settingsDB,
+        transcodeConfig,
+      });
+
+      await (session as unknown as PrefetchInternals).startInternal();
+
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    test('uses no lead and skips the probe when audio is copied', async () => {
+      const run = vi.spyOn(MeasureAudioEncoderLeadTask.prototype, 'run');
+      const session = makeSession(dir.name, {
+        settingsDB,
+        transcodeConfig: { ...transcodeConfig, audioFormat: 'copy' },
+      });
+
+      await expect(
+        (session as unknown as PrefetchInternals).getAudioEncoderLead(),
+      ).resolves.toBe(0);
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    test('uses no lead when the probe reports a failure', async () => {
+      vi.spyOn(MeasureAudioEncoderLeadTask.prototype, 'run').mockResolvedValue(
+        Result.failure('unknown encoder'),
+      );
+      const session = makeSession(dir.name, { settingsDB, transcodeConfig });
+
+      await expect(
+        (session as unknown as PrefetchInternals).getAudioEncoderLead(),
+      ).resolves.toBe(0);
+    });
+
+    // The session prefetches without awaiting, so a rejected cached promise
+    // would make every later program boundary throw.
+    test('uses no lead when the probe throws, and keeps serving the cached result', async () => {
+      const run = vi
+        .spyOn(MeasureAudioEncoderLeadTask.prototype, 'run')
+        .mockRejectedValue(new Error('spawn ffmpeg ENOENT'));
+      const session = makeSession(dir.name, { settingsDB, transcodeConfig });
+      const internals = session as unknown as PrefetchInternals;
+
+      await internals.startInternal();
+
+      await expect(internals.getAudioEncoderLead()).resolves.toBe(0);
+      await expect(internals.getAudioEncoderLead()).resolves.toBe(0);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    test('offsets the next program from the newest segment and the encoder lead', async () => {
+      const segmentEnds = vi
+        .spyOn(GetSegmentStreamEndsTask.prototype, 'run')
+        .mockResolvedValue(
+          Result.success({ audioEnd: 1083361, nonAudioEnd: 1083001 }),
+        );
+      vi.spyOn(MeasureAudioEncoderLeadTask.prototype, 'run').mockResolvedValue(
+        Result.success(1920),
+      );
+      const session = makeSession(dir.name, { settingsDB, transcodeConfig });
+      await fs.mkdir(session.workingDirectory, { recursive: true });
+      for (const file of ['data000001.ts', 'data000002.ts']) {
+        await fs.writeFile(path.join(session.workingDirectory, file), '');
+      }
+
+      const offset = await (
+        session as unknown as PrefetchInternals
+      ).getPtsOffset();
+
+      expect(segmentEnds).toHaveBeenCalledWith(
+        path.join(session.workingDirectory, 'data000002.ts'),
+      );
+      // Audio end plus the lead, one tick past.
+      expect(offset).toBe(1085282);
     });
   });
 
@@ -351,5 +481,283 @@ describe('HlsSession', () => {
       const remaining = await fs.readdir(workingDir);
       expect(remaining.sort()).toEqual(['data000000.ts']);
     });
+  });
+
+  test.each([
+    { streamMode: 'hls', hasSubtitlePlaylist: false, expectedStarted: true },
+    {
+      streamMode: 'hls_direct_v2',
+      hasSubtitlePlaylist: false,
+      expectedStarted: false,
+    },
+    {
+      streamMode: 'hls_direct_v2',
+      hasSubtitlePlaylist: true,
+      expectedStarted: true,
+    },
+  ] as const)(
+    '$streamMode startup with a selected subtitle rendition (physical playlist: $hasSubtitlePlaylist)',
+    async ({ streamMode, hasSubtitlePlaylist, expectedStarted }) => {
+      const dir = tmp.dirSync({ unsafeCleanup: true });
+      const filesWritten = Promise.withResolvers<void>();
+      const transcodeEnded = Promise.withResolvers<void>();
+      const transcode = {
+        streamDuration: dayjs.duration(30, 'minutes'),
+        kill: transcodeEnded.resolve,
+        wait: () => transcodeEnded.promise,
+        exited: transcodeEnded.promise,
+      };
+      const programStream = {
+        on: vi.fn(),
+        setup: () => Promise.resolve(Result.success(transcode)),
+        renditions: { subtitle: { language: 'eng', default: true } },
+        transcodeSession: transcode,
+        start: async () => {
+          const files = ['stream.m3u8', 'data000000.ts', 'data000001.ts'];
+          if (hasSubtitlePlaylist) {
+            files.push('subs.m3u8');
+          }
+          await Promise.all(
+            files.map((file) =>
+              fs.writeFile(path.join(session.workingDirectory, file), ''),
+            ),
+          );
+          filesWritten.resolve();
+        },
+      };
+      const session = new HlsSession(
+        {
+          uuid: channelUuid,
+          transcodeConfig: {},
+        } as ChannelOrmWithTranscodeConfig,
+        { streamMode, initialSegmentCount: 2, transcodeDirectory: dir.name },
+        {
+          getCurrentLineupItem: () =>
+            Promise.resolve(
+              Result.success({
+                lineupItem: { duration: 1_800_000 },
+                channelContext: {},
+                sourceChannel: {},
+              }),
+            ),
+        } as unknown as StreamProgramCalculator,
+        {} as ISettingsDB,
+        {
+          getLiveTimestamp: () => Promise.resolve(Date.now()),
+        } as unknown as OnDemandChannelService,
+        () => programStream as unknown as ProgramStream,
+      );
+      session.on('error', () => {});
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const startup = session.start();
+        await filesWritten.promise;
+        vi.setSystemTime(Date.now() + StartWaitCapMs);
+        await startup;
+
+        expect(session.started).toBe(expectedStarted);
+        if (!expectedStarted) {
+          expect(session.error).toHaveProperty(
+            'cause.message',
+            `Stream was not ready after ${StartWaitCapMs}ms`,
+          );
+        }
+      } finally {
+        await session.stop({ waitForExit: false });
+        vi.useRealTimers();
+        dir.removeCallback();
+      }
+    },
+  );
+
+  describe('transcode liveness during the start wait', () => {
+    let tmpDir: tmp.DirResult;
+
+    beforeEach(() => {
+      tmpDir = tmp.dirSync({ unsafeCleanup: true });
+    });
+
+    afterEach(() => {
+      tmpDir.removeCallback();
+    });
+
+    function makeSessionWithLineup(getCurrentLineupItem: () => Promise<never>) {
+      return new HlsSession(
+        {
+          uuid: channelUuid,
+          transcodeConfig: {},
+        } as ChannelOrmWithTranscodeConfig,
+        {
+          streamMode: 'hls',
+          initialSegmentCount: 2,
+          transcodeDirectory: tmpDir.name,
+        },
+        { getCurrentLineupItem } as unknown as StreamProgramCalculator,
+        {} as ISettingsDB,
+        {
+          getLiveTimestamp: vi.fn(() => Promise.resolve(Date.now())),
+        } as unknown as OnDemandChannelService,
+        (() => ({}) as unknown as ProgramStream) as (
+          ctx: PlayerContext,
+          fmt: OutputFormat,
+        ) => ProgramStream,
+      );
+    }
+
+    test('reports the transcode running while the run loop is alive', async () => {
+      const session = makeSessionWithLineup(() => new Promise<never>(() => {}));
+      const internals = session as unknown as {
+        startInternal(): Promise<void>;
+        isTranscodeRunning(): boolean;
+      };
+
+      await internals.startInternal();
+
+      expect(internals.isTranscodeRunning()).toBe(true);
+    });
+
+    test('fails the start at once when the run loop dies before writing segments', async () => {
+      const session = makeSessionWithLineup(() =>
+        Promise.reject(new Error('lineup lookup failed')),
+      );
+      session.on('error', () => {});
+
+      const startedAt = Date.now();
+      await session.start();
+
+      expect(session.hasError).toBe(true);
+      expect(session.error).toHaveProperty(
+        'cause.message',
+        'ffmpeg exited before the stream was ready',
+      );
+      expect(Date.now() - startedAt).toBeLessThan(3_000);
+    });
+  });
+
+  describe('stop during program setup', () => {
+    let tmpDir: tmp.DirResult;
+
+    beforeEach(() => {
+      tmpDir = tmp.dirSync({ unsafeCleanup: true });
+    });
+
+    afterEach(() => {
+      tmpDir.removeCallback();
+    });
+
+    // A stop that lands while the next program is still probing must not
+    // leave a freshly spawned ffmpeg that nothing tracks (issue #1950).
+    test('does not start a transcode once the session has stopped', async () => {
+      let finishSetup: (value: Result<unknown>) => void = () => {};
+      const setupDone = new Promise<Result<unknown>>((resolve) => {
+        finishSetup = resolve;
+      });
+
+      const transcodeSession = {
+        streamDuration: dayjs.duration(30, 'minutes'),
+        kill: vi.fn(),
+        wait: vi.fn(() => Promise.resolve({ code: 0, signal: null })),
+        exited: Promise.resolve(),
+      };
+      const start = vi.fn(() => Promise.resolve());
+      const programStream = {
+        on: vi.fn(),
+        setup: vi.fn(() => setupDone),
+        start,
+        renditions: undefined,
+        transcodeSession,
+      };
+
+      const session = new HlsSession(
+        {
+          uuid: channelUuid,
+          transcodeConfig: {},
+        } as ChannelOrmWithTranscodeConfig,
+        {
+          streamMode: 'hls',
+          initialSegmentCount: 2,
+          transcodeDirectory: tmpDir.name,
+        },
+        {
+          getCurrentLineupItem: vi.fn(() =>
+            Promise.resolve(
+              Result.success({
+                lineupItem: { streamDuration: 1_800_000, duration: 1_800_000 },
+                channelContext: {},
+                sourceChannel: {},
+              }),
+            ),
+          ),
+        } as unknown as StreamProgramCalculator,
+        {} as ISettingsDB,
+        {
+          getLiveTimestamp: vi.fn(() => Promise.resolve(Date.now())),
+        } as unknown as OnDemandChannelService,
+        (() => programStream as unknown as ProgramStream) as (
+          ctx: PlayerContext,
+          fmt: OutputFormat,
+        ) => ProgramStream,
+      );
+
+      const internals = session as unknown as {
+        startInternal(): Promise<void>;
+      };
+      await internals.startInternal();
+      await vi.waitFor(() => expect(programStream.setup).toHaveBeenCalled());
+
+      await session.stop({ waitForExit: false });
+      expect(session.state).toBe('stopped');
+
+      finishSetup(Result.success(transcodeSession));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(start).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('nextProgramPtsOffset', () => {
+  test('starts the next audio where the previous audio ended', () => {
+    // Audio ends 360 ticks after video, and AAC places its first packet 1920
+    // ticks before the offset.
+    const offset = nextProgramPtsOffset(
+      { audioEnd: 1083361, nonAudioEnd: 1083001 },
+      1920,
+    );
+
+    expect(offset).toBe(1085282);
+    expect(offset - 1920).toBe(1083361 + 1);
+  });
+
+  test('absorbs an audio shortfall up to the encoder lead without an audio gap', () => {
+    // Audio ends 240 ticks before video. The lead still covers it.
+    const offset = nextProgramPtsOffset(
+      { audioEnd: 1082761, nonAudioEnd: 1083001 },
+      1920,
+    );
+
+    expect(offset - 1920).toBe(1082761 + 1);
+  });
+
+  test('never starts video before the previous video ended', () => {
+    // The audio shortfall is larger than the lead, so video sets the offset.
+    const offset = nextProgramPtsOffset(
+      { audioEnd: 1080000, nonAudioEnd: 1083001 },
+      480,
+    );
+
+    expect(offset).toBe(1083002);
+  });
+
+  test('uses the remaining stream when the segment has only one kind', () => {
+    expect(nextProgramPtsOffset({ nonAudioEnd: 9000 }, 1920)).toBe(9001);
+    expect(nextProgramPtsOffset({ audioEnd: 9000 }, 1920)).toBe(10921);
+  });
+
+  test('matches the old offset when there is no lead and audio ends first', () => {
+    expect(nextProgramPtsOffset({ audioEnd: 8000, nonAudioEnd: 9000 }, 0)).toBe(
+      9001,
+    );
   });
 });

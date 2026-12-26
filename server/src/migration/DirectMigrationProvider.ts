@@ -260,6 +260,49 @@ export class DirectMigrationProvider implements MigrationProvider {
         migration1790600000000: makeMigrationFromSqlFile(
           './sql/0055_channel_ai_config.sql',
         ),
+        migration1791321608: makeMigrationFromSqlFile(
+          './sql/0056_real_raza.sql',
+        ),
+        migration1792324263: makeMigrationFromSqlFile(
+          './sql/0057_unknown_exodus.sql',
+        ),
+        migration1793564678: makeMigrationFromSqlFile(
+          './sql/0058_outstanding_maelstrom.sql',
+        ),
+        migration1795387942: makeMigrationFromSqlFile(
+          './sql/0059_silent_glorian.sql',
+        ),
+        migration1796564541: makeMigrationFromSqlFile(
+          './sql/0060_curvy_omega_sentinel.sql',
+        ),
+        migration1796705858: {
+          ...makeMigrationFromSqlFile('./sql/0061_chubby_drax.sql'),
+          noTransaction: true,
+        },
+        migration1796845040: makeMigrationFromSqlFile(
+          './sql/0062_complete_oracle.sql',
+        ),
+        migration1797172446: makeMigrationFromSqlFile(
+          './sql/0063_next_christian_walker.sql',
+        ),
+        migration1797462471: {
+          ...makeMigrationFromSqlFile('./sql/0064_safe_black_bird.sql'),
+          noTransaction: true,
+        },
+        migration1797524579: makeMigrationFromSqlFile(
+          './sql/0065_abnormal_tomas.sql',
+        ),
+        migration1797537407: makeMigrationFromSqlFile(
+          './sql/0066_offline_clip_without_fallback_to_pic.sql',
+        ),
+        migration1797713550: {
+          ...makeMigrationFromSqlFile('./sql/0067_lyrical_layla_miller.sql'),
+          noTransaction: true,
+        },
+        migration1797896279: makeMigrationFromSqlFile(
+          './sql/0068_nebulous_reavers.sql',
+        ),
+        ),
       } satisfies Record<string, TunarrDatabaseMigration>,
       wrapWithTransaction,
     );

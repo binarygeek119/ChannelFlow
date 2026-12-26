@@ -20,15 +20,16 @@ import { api } from './api.ts';
 import { FIXTURE_IDS_FILE } from './env.ts';
 import { FILLER_DIR, MOVIES_DIR, SHOWS_DIR } from './media.ts';
 
-type NewChannel = Extract<
+export type NewChannel = Extract<
   NonNullable<CreateChannelV2Data['body']>,
   { type: 'new' }
 >['channel'];
-type LineupItem = Extract<
+export type LineupItem = Extract<
   NonNullable<PostApiChannelsByIdProgrammingData['body']>,
   { type: 'manual' }
 >['lineup'][number];
-type LibraryProgram = GetApiMediaLibrariesByLibraryIdProgramsResponse[number];
+export type LibraryProgram =
+  GetApiMediaLibrariesByLibraryIdProgramsResponse['result'][number];
 
 export type FixtureIds = {
   mediaSourceId: string;
@@ -44,8 +45,9 @@ export type FixtureIds = {
 };
 
 const SCAN_TIMEOUT_MS = 60_000;
+const LIBRARY_PAGE_SIZE = 1000;
 
-async function addLocalSource(
+export async function addLocalSource(
   name: string,
   mediaType: 'movies' | 'shows' | 'other_videos',
   dir: string,
@@ -65,9 +67,23 @@ async function addLocalSource(
   return id;
 }
 
+export async function listLibraryPrograms(libraryId: string) {
+  const programs: LibraryProgram[] = [];
+  for (;;) {
+    const page = await api<GetApiMediaLibrariesByLibraryIdProgramsResponse>(
+      'GET',
+      `/media-libraries/${libraryId}/programs?offset=${programs.length}&limit=${LIBRARY_PAGE_SIZE}`,
+    );
+    programs.push(...page.result);
+    if (page.size === 0 || programs.length >= page.total) {
+      return programs;
+    }
+  }
+}
+
 // Creating a local source starts its scan. Poll until each library reports
 // the expected number of programs.
-async function waitForPrograms(sourceId: string, expected: number) {
+export async function waitForPrograms(sourceId: string, expected: number) {
   const deadline = Date.now() + SCAN_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const sources = await api<GetApiMediaSourcesResponse>(
@@ -80,10 +96,7 @@ async function waitForPrograms(sourceId: string, expected: number) {
       library.lastScannedAt !== undefined &&
       !library.isLocked
     ) {
-      const programs = await api<LibraryProgram[]>(
-        'GET',
-        `/media-libraries/${library.id}/programs`,
-      );
+      const programs = await listLibraryPrograms(library.id);
       if (programs.length >= expected) {
         return { libraryId: library.id, programs };
       }
@@ -95,7 +108,7 @@ async function waitForPrograms(sourceId: string, expected: number) {
   );
 }
 
-function newChannel(
+export function newChannel(
   number: number,
   name: string,
   transcodeConfigId: string,
@@ -115,7 +128,6 @@ function newChannel(
     offline: { mode: 'pic' },
     streamMode: 'hls',
     transcodeConfigId,
-    subtitlesEnabled: false,
     fillerCollections:
       fillerListId === undefined
         ? []
@@ -124,7 +136,7 @@ function newChannel(
 }
 
 // The server assigns its own channel ID, so callers use the returned one.
-async function createChannel(channel: NewChannel, lineup: LineupItem[]) {
+export async function createChannel(channel: NewChannel, lineup: LineupItem[]) {
   const created = await api<CreateChannelV2Response>('POST', '/channels', {
     type: 'new',
     channel,
@@ -136,7 +148,7 @@ async function createChannel(channel: NewChannel, lineup: LineupItem[]) {
   return created;
 }
 
-function contentItem(program: LibraryProgram): LineupItem {
+export function contentItem(program: LibraryProgram): LineupItem {
   return { type: 'content', id: program.id, duration: program.duration };
 }
 
@@ -189,6 +201,29 @@ export async function seed(): Promise<FixtureIds> {
       programs: bumpers.programs,
     } satisfies PostApiFillerListsData['body'],
   );
+
+  // Second filler list and custom show, so the table parity spec has rows
+  // to sort and a range filter that hides one of them.
+  const [firstBumper] = bumpers.programs;
+  if (firstBumper === undefined) {
+    throw new Error('Filler library scanned with no programs');
+  }
+  await api<PostApiFillerListsResponse>('POST', '/filler-lists', {
+    name: 'E2E Idents',
+    programs: [firstBumper],
+  } satisfies PostApiFillerListsData['body']);
+
+  await api<CreateCustomShowResponse>('POST', '/custom-shows', {
+    name: 'E2E Specials',
+    programs: episodes.programs.slice(3, 4).map((p) => ({
+      type: 'content',
+      id: p.id,
+      duration: p.duration,
+    })),
+    syncMediaSourceId: null,
+    syncMediaSourceType: null,
+    syncExternalPlaylistId: null,
+  } satisfies CreateCustomShowData['body']);
 
   const smartCollection = await api<PostApiSmartCollectionsResponse>(
     'POST',
@@ -245,6 +280,9 @@ export async function seed(): Promise<FixtureIds> {
   if (showId === undefined) {
     throw new Error('Scanned episode has no parent show');
   }
+
+  // The fixture is fully set up, so `/` should render the guide.
+  await api('PUT', '/system/onboarding', { complete: true });
 
   return {
     mediaSourceId: moviesSourceId,

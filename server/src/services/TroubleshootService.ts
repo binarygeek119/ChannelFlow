@@ -1,21 +1,45 @@
 import type { IProgramDB } from '@/db/interfaces/IProgramDB.js';
 
-import type { StreamLineupItem } from '@/db/derived_types/StreamLineup.js';
-import type { LanguageTaggedStream } from '@/ffmpeg/StreamSelectionEvaluator.js';
+import type {
+  ContentBackedStreamLineupItem,
+  StreamLineupItem,
+} from '@/db/derived_types/StreamLineup.js';
+import type { Lineup } from '@/db/derived_types/Lineup.js';
+import type { ChannelOrmWithTranscodeConfig } from '@/db/schema/derivedTypes.js';
+import { isPassthroughSession } from '@/ffmpeg/FfmpegStreamFactory.js';
+import type {
+  StreamSelectionHints,
+  SubtitleSelectionChainResult,
+} from '@/ffmpeg/StreamSelectionEvaluator.js';
 import {
   buildCelContext,
-  resolveAudioAction,
-  streamMatchesLanguage,
+  evaluateStreamSelectionChain,
+  evaluateSubtitleSelectionChainWithTrace,
 } from '@/ffmpeg/StreamSelectionEvaluator.js';
 import {
   defaultHlsOptions,
+  HlsDirectOutputFormat,
   HlsOutputFormat,
+  OutputFormatTypes,
 } from '@/ffmpeg/builder/constants.js';
 import { FfmpegInfo } from '@/ffmpeg/ffmpegInfo.js';
+import { StreamSelectionProgramContextLoader } from '@/services/StreamSelectionProgramContextLoader.js';
 import { ProgramStreamDetailsFetcher } from '@/stream/ProgramStreamDetailsFetcher.js';
-import type { ProgramStreamResult } from '@/stream/types.js';
+import { routesToEtvNext } from '@/stream/etv/EtvNextRouting.js';
+import {
+  getEtvNextTrackSelectionOptions,
+  isBitmapSubtitle,
+} from '@/stream/etv/EtvNextTrackSelection.js';
+import type { SubtitleMode } from '@/stream/etv/generated/channelConfig.js';
+import type { EtvNextTroubleshootRunner } from '@/stream/etv/EtvNextTroubleshootRunner.js';
+import type {
+  AudioStreamDetails,
+  ProgramStreamResult,
+} from '@/stream/types.js';
+import { isImageBasedSubtitle } from '@/stream/util.js';
 import { isNonEmptyArray } from '@/util/index.js';
 import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
+import { redactMediaServerSecrets } from '@/util/redactSecrets.js';
 import { getTunarrVersion } from '@/util/version.js';
 import { isNonEmptyString } from '@tunarr/shared/util';
 import type { TroubleshootStreamSelectionTrace } from '@tunarr/types';
@@ -40,43 +64,21 @@ import { transcodeConfigOrmToDto } from '../db/converters/transcodeConfigConvert
 import { MediaSourceDB } from '../db/mediaSourceDB.ts';
 import { PlayerContext } from '../stream/PlayerStreamContext.ts';
 import type { ProgramStreamFactory } from '../stream/ProgramStreamFactory.ts';
-import type {
-  AudioStreamDetails,
-  SubtitleStreamDetails,
-} from '../stream/types.js';
 import { KEYS } from '../types/inject.js';
 import { TroubleshootSessionFolderName } from '../util/constants.ts';
+import type { ISettingsDB } from '../db/interfaces/ISettingsDB.ts';
 import { CelEvaluationService } from './CelEvaluationService.js';
+import { FeatureFlagService } from './FeatureFlagService.js';
 import { StreamSelectionProfileResolver } from './StreamSelectionProfileResolver.js';
 
 dayjs.extend(duration);
 
-/**
- * Find the first subtitle stream matching any of the requested languages, in
- * preference order, along with the language that matched.
- *
- * The troubleshoot report must agree with what playback would actually pick,
- * so this uses the same matching the stream selector does.
- */
-export function findSubtitleForLanguages<T extends LanguageTaggedStream>(
-  subtitleStreams: T[] | undefined,
-  languages: string[],
-): { stream: T; language: string } | undefined {
-  if (!subtitleStreams) {
-    return undefined;
-  }
+type TroubleshootProgram = NonNullable<
+  Awaited<ReturnType<IProgramDB['getProgramById']>>
+>;
 
-  for (const language of languages) {
-    const stream = subtitleStreams.find((s) =>
-      streamMatchesLanguage(s, language),
-    );
-    if (stream) {
-      return { stream, language };
-    }
-  }
-
-  return undefined;
-}
+/** How long a finished troubleshoot session's output stays servable. */
+const SessionRetentionMs = 5 * 60 * 1000;
 
 @injectable()
 export class TroubleshootService {
@@ -100,6 +102,12 @@ export class TroubleshootService {
     @inject(TranscodeConfigDB) private transcodeConfigDB: TranscodeConfigDB,
     @inject(KEYS.ProgramStreamFactory)
     private programStreamFactory: ProgramStreamFactory,
+    @inject(KEYS.SettingsDB) private settingsDB: ISettingsDB,
+    @inject(FeatureFlagService) private featureFlagService: FeatureFlagService,
+    @inject(KEYS.EtvNextTroubleshootRunner)
+    private etvNextRunner: EtvNextTroubleshootRunner,
+    @inject(StreamSelectionProgramContextLoader)
+    private programContextLoader: StreamSelectionProgramContextLoader,
   ) {}
 
   getSessionDirectory(sessionId: string): string | undefined {
@@ -184,19 +192,15 @@ export class TroubleshootService {
 
       streamDetails = streamResult.get();
 
-      const redactPath = (p: string) =>
-        p
-          .replace(/(X-Plex-Token=)[A-Za-z0-9_-]+/g, '$1REDACTED')
-          .replace(/(X-Emby-Token:\s)[A-Za-z0-9_-]+/g, '$1REDACTED')
-          .replace(/(api_key=)[A-Za-z0-9_-]+/g, '$1REDACTED');
-
       result.mediaInfo = {
         title: program.title,
         type: program.type,
         duration: program.duration,
         sourceType: mediaSource.type,
         streamSourceType: streamDetails.streamSource.type,
-        streamSourcePath: redactPath(streamDetails.streamSource.path),
+        streamSourcePath: redactMediaServerSecrets(
+          streamDetails.streamSource.path,
+        ),
         videoStreams:
           streamDetails.streamDetails.videoDetails?.map((v) => ({
             index: v.streamIndex ?? 0,
@@ -272,130 +276,37 @@ export class TroubleshootService {
     result.transcodeConfig = transcodeConfigOrmToDto(transcodeConfig);
     result.channelConfig = ormChannelToApiChannel({ channel, lineup });
 
+    // The worker builds its own pipeline from channel.json, so everything
+    // below — the CEL trace and Tunarr's FFmpeg session — would describe work
+    // that never happens on this channel.
+    if (
+      routesToEtvNext(
+        channel.streamMode,
+        this.featureFlagService.get('ersatzTvNextEnabled'),
+        channel.useEtvNext ?? false,
+      )
+    ) {
+      return await this.troubleshootEtvNext({
+        request,
+        result,
+        errors,
+        channel: { ...channel, transcodeConfig },
+        lineup,
+        program,
+        streamDetails,
+      });
+    }
+
     // Stage 4: Stream Selection Trace (diagnostic only — the real stream
     // session will perform its own selection through the same code path)
-    try {
-      const selectionCtx = {
-        channelId: channel.uuid,
-        programId: program.uuid,
-      };
-
-      const profile = await this.profileResolver.resolve(selectionCtx);
-
-      const audioStreams = streamDetails.streamDetails.audioDetails;
-      const subtitleStreams = streamDetails.streamDetails.subtitleDetails;
-
-      const celContext = audioStreams
-        ? buildCelContext(
-            audioStreams,
-            subtitleStreams,
-            { name: channel.name, number: channel.number },
-            { title: program.title, type: program.type },
-          )
-        : undefined;
-
-      const ruleTraces: TroubleshootStreamSelectionTrace = {
-        profileName: profile.name,
-        profileSource: 'resolved',
-        rules: [],
-      };
-
-      let selectedAudio: AudioStreamDetails | undefined;
-      let selectedSubtitle: SubtitleStreamDetails | null | undefined;
-      let subtitleReason: string | undefined;
-
-      if (celContext && isNonEmptyArray(audioStreams)) {
-        let matched = false;
-        for (const rule of profile.rules) {
-          const conditionResult = this.celService.evaluate(
-            rule.condition,
-            celContext,
-          );
-          const audioActionDesc = this.describeAudioAction(rule.audioAction);
-          const subtitleActionDesc = this.describeSubtitleAction(
-            rule.subtitleAction,
-          );
-
-          ruleTraces.rules.push({
-            label: rule.label,
-            condition: rule.condition,
-            matched: !!conditionResult,
-            audioAction: audioActionDesc,
-            subtitleAction: subtitleActionDesc,
-          });
-
-          if (conditionResult && !matched) {
-            matched = true;
-            selectedAudio = resolveAudioAction(rule.audioAction, audioStreams);
-
-            if (rule.subtitleAction.type === 'disable') {
-              selectedSubtitle = null;
-              subtitleReason = 'Disabled by stream selection rule';
-            } else if (rule.subtitleAction.type === 'default') {
-              selectedSubtitle =
-                subtitleStreams?.find((s) => s.default) ?? null;
-              subtitleReason = selectedSubtitle
-                ? 'Default subtitle stream'
-                : 'No default subtitle stream found';
-            } else {
-              selectedSubtitle = null;
-              subtitleReason = `No subtitle found for languages: ${rule.subtitleAction.languages.join(', ')}`;
-              const match = findSubtitleForLanguages(
-                subtitleStreams,
-                rule.subtitleAction.languages,
-              );
-              if (match) {
-                selectedSubtitle = match.stream;
-                subtitleReason = `Matched language: ${match.language}`;
-              }
-            }
-          }
-        }
-
-        if (!matched) {
-          selectedAudio = audioStreams[0];
-          subtitleReason = 'No rule matched, using defaults (no subtitles)';
-        }
-      } else {
-        subtitleReason = 'No audio streams available';
-      }
-
-      if (selectedAudio) {
-        ruleTraces.selectedAudioStream = {
-          index: selectedAudio.index,
-          codec: selectedAudio.codec ?? 'unknown',
-          language:
-            selectedAudio.languageCodeISO6392 ??
-            selectedAudio.languageCodeISO6391 ??
-            selectedAudio.language,
-          channels: selectedAudio.channels,
-          title: selectedAudio.title,
-          default: selectedAudio.default,
-        };
-      }
-
-      if (selectedSubtitle) {
-        ruleTraces.selectedSubtitleStream = {
-          index: selectedSubtitle.index ?? 0,
-          codec: selectedSubtitle.codec ?? 'unknown',
-          language:
-            selectedSubtitle.languageCodeISO6392 ??
-            selectedSubtitle.languageCodeISO6391 ??
-            selectedSubtitle.language,
-          type: selectedSubtitle.type,
-          default: selectedSubtitle.default,
-          forced: selectedSubtitle.forced,
-          sdh: selectedSubtitle.sdh,
-        };
-      } else {
-        ruleTraces.selectedSubtitleStream = null;
-      }
-
-      ruleTraces.subtitleReason = subtitleReason;
-      result.streamSelection = ruleTraces;
-    } catch (err) {
-      errors.push(`Stream selection: ${String(err)}`);
-    }
+    await this.traceStreamSelection({
+      channel,
+      lineup,
+      program,
+      streamDetails,
+      result,
+      errors,
+    });
 
     // Stage 5 & 6: Create stream session using the real pipeline and run
     // the test transcode. This uses the exact same code path as production
@@ -427,7 +338,7 @@ export class TroubleshootService {
         streamDuration: testDurationMs,
       };
 
-      const hlsOutputFormat = HlsOutputFormat({
+      const hlsOptions = {
         ...defaultHlsOptions,
         hlsTime: 4,
         hlsListSize: 0,
@@ -439,7 +350,11 @@ export class TroubleshootService {
         subtitleStreamNameFormat: 'subs.m3u8',
         deleteThreshold: null,
         appendSegments: true,
-      });
+      };
+      const outputFormat =
+        channel.streamMode === 'hls_direct_v2'
+          ? HlsDirectOutputFormat(hlsOptions)
+          : HlsOutputFormat(hlsOptions);
 
       const programStream = this.programStreamFactory(
         new PlayerContext(lineupItem, channel, channel, transcodeConfig, {
@@ -447,13 +362,13 @@ export class TroubleshootService {
           realtime: false,
           streamMode: channel.streamMode,
         }),
-        hlsOutputFormat,
+        outputFormat,
         {
           startTime: dayjs.duration(startTimeMs),
           duration: dayjs.duration(testDurationMs),
           watermark,
           realtime: false,
-          outputFormat: hlsOutputFormat,
+          outputFormat,
           streamMode: channel.streamMode,
           isFirstTranscode: true,
           emitEndList: true,
@@ -474,13 +389,7 @@ export class TroubleshootService {
       // const { session } = sessionResult;
 
       // Extract pipeline info from the real session's process.
-      const redactArg = (arg: string) =>
-        arg
-          .replace(/(X-Plex-Token=)[A-Za-z0-9_-]+/g, '$1REDACTED')
-          .replace(/(X-Emby-Token:\s)[A-Za-z0-9_-]+/g, '$1REDACTED')
-          .replace(/(api_key=)[A-Za-z0-9_-]+/g, '$1REDACTED');
-
-      const redactedArgs = session.process.args.map(redactArg);
+      const redactedArgs = session.process.args.map(redactMediaServerSecrets);
 
       result.pipeline = {
         hardwareAccelMode: transcodeConfig.hardwareAccelerationMode ?? 'none',
@@ -576,14 +485,351 @@ export class TroubleshootService {
       errors.push(`Pipeline/transcode: ${String(err)}`);
     }
 
-    // Schedule cleanup of the temp directory after 5 minutes
-    setTimeout(
-      () => {
-        this.activeSessions.delete(sessionId);
-        fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
-      },
-      5 * 60 * 1000,
+    this.scheduleSessionCleanup(sessionId, tempDir);
+
+    return result;
+  }
+
+  private scheduleSessionCleanup(sessionId: string, tempDir: string) {
+    setTimeout(() => {
+      this.activeSessions.delete(sessionId);
+      fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }, SessionRetentionMs);
+  }
+
+  private async traceStreamSelection({
+    channel,
+    lineup,
+    program,
+    streamDetails,
+    result,
+    errors,
+    etvNextSubtitleMode,
+  }: {
+    channel: Pick<
+      ChannelOrmWithTranscodeConfig,
+      'uuid' | 'name' | 'number' | 'streamMode'
+    >;
+    lineup: Lineup;
+    program: TroubleshootProgram;
+    streamDetails: ProgramStreamResult;
+    result: TroubleshootResult;
+    errors: string[];
+    etvNextSubtitleMode?: SubtitleMode;
+  }): Promise<void> {
+    try {
+      // The request only names a program, so look for it in the channel's
+      // lineup to learn whether it plays from a filler list or custom show.
+      const lineupEntry = lineup.items.find(
+        (item) => item.type === 'content' && item.id === program.uuid,
+      );
+      const fillerListId =
+        lineupEntry?.type === 'content' &&
+        isNonEmptyString(lineupEntry.fillerListId)
+          ? lineupEntry.fillerListId
+          : undefined;
+      const customShowId =
+        lineupEntry?.type === 'content' ? lineupEntry.customShowId : undefined;
+
+      const chain = await this.profileResolver.resolveChain({
+        channelId: channel.uuid,
+        programId: program.uuid,
+        fillerListId,
+        customShowId,
+      });
+
+      const audioStreams = streamDetails.streamDetails.audioDetails;
+      const subtitleStreams = streamDetails.streamDetails.subtitleDetails;
+
+      const outputFormatType =
+        channel.streamMode === 'hls_direct_v2'
+          ? OutputFormatTypes.HlsDirectV2
+          : OutputFormatTypes.Hls;
+      const isPassthrough = isPassthroughSession({ type: outputFormatType });
+
+      const etvNextPolicy = etvNextSubtitleMode
+        ? getEtvNextTrackSelectionOptions(
+            channel.streamMode,
+            etvNextSubtitleMode,
+          )
+        : undefined;
+      const hints: StreamSelectionHints | undefined = etvNextPolicy
+        ? etvNextPolicy.hints
+        : isPassthrough
+          ? { preferTextBased: true }
+          : undefined;
+      const candidateSubtitles = etvNextPolicy?.sidecarTextOnly
+        ? (subtitleStreams ?? []).filter(
+            (stream) => !isBitmapSubtitle(stream.codec),
+          )
+        : subtitleStreams;
+
+      const trace: TroubleshootStreamSelectionTrace = {
+        pipelinePath: isPassthrough ? 'passthrough' : 'transcode',
+        levels: [],
+      };
+      const { mediaSourceId } = program;
+      const hasAudio = isNonEmptyArray(audioStreams);
+      const selectsSubtitlesWithoutAudio = etvNextPolicy
+        ? !etvNextPolicy.omitSubtitles
+        : isPassthrough;
+
+      if (mediaSourceId === null) {
+        trace.subtitleReason = 'Program has no media source';
+      } else if (!hasAudio && !selectsSubtitlesWithoutAudio) {
+        trace.subtitleReason = etvNextPolicy?.omitSubtitles
+          ? 'Subtitles are omitted in HLS Direct v2 burn mode'
+          : 'No audio streams available';
+      } else {
+        const baseItem = {
+          program: { ...program, mediaSourceId },
+          duration: program.duration,
+          infiniteLoop: false,
+          programBeginMs: +dayjs(),
+          streamDuration: program.duration,
+        };
+        const selectionLineupItem: ContentBackedStreamLineupItem = fillerListId
+          ? { ...baseItem, type: 'commercial', fillerListId }
+          : { ...baseItem, type: 'program', customShowId };
+
+        const celContext = buildCelContext(
+          audioStreams ?? [],
+          candidateSubtitles,
+          { name: channel.name, number: channel.number },
+          await this.programContextLoader.load(program),
+        );
+
+        let selectedAudio: AudioStreamDetails | undefined;
+        let evaluation: SubtitleSelectionChainResult;
+
+        if (hasAudio) {
+          const fullEvaluation = await evaluateStreamSelectionChain(
+            chain,
+            audioStreams,
+            candidateSubtitles,
+            this.celService,
+            celContext,
+            selectionLineupItem,
+            hints,
+          );
+          selectedAudio = fullEvaluation.audioStream;
+          evaluation = fullEvaluation;
+        } else {
+          evaluation = await evaluateSubtitleSelectionChainWithTrace(
+            chain,
+            candidateSubtitles,
+            this.celService,
+            celContext,
+            selectionLineupItem,
+            hints,
+          );
+        }
+
+        trace.levels = evaluation.levels.map((levelTrace, levelIdx) => {
+          const profile = chain[levelIdx]?.profile;
+          return {
+            level: levelTrace.level,
+            sourceId: levelTrace.sourceId,
+            profileId: levelTrace.profileId,
+            profileName: levelTrace.profileName,
+            matched: levelTrace.matchedRuleIndex !== null,
+            rules: levelTrace.rules.map((ruleTrace, ruleIdx) => {
+              const rule = profile?.rules[ruleIdx];
+              return {
+                ...ruleTrace,
+                applied:
+                  levelIdx === evaluation.levels.length - 1 &&
+                  levelTrace.matchedRuleIndex === ruleIdx,
+                audioAction: rule
+                  ? this.describeAudioAction(rule.audioAction)
+                  : undefined,
+                subtitleAction: rule
+                  ? this.describeSubtitleAction(rule.subtitleAction)
+                  : undefined,
+              };
+            }),
+          };
+        });
+
+        if (selectedAudio) {
+          trace.selectedAudioStream = {
+            index: selectedAudio.index,
+            codec: selectedAudio.codec ?? 'unknown',
+            language:
+              selectedAudio.languageCodeISO6392 ??
+              selectedAudio.languageCodeISO6391 ??
+              selectedAudio.language,
+            channels: selectedAudio.channels,
+            title: selectedAudio.title,
+            default: selectedAudio.default,
+          };
+        }
+
+        const pickedSubtitle = evaluation.subtitleStream;
+        const droppedByBurnMode =
+          Boolean(etvNextPolicy?.omitSubtitles) && pickedSubtitle !== null;
+        const droppedAsImageBased =
+          !etvNextPolicy &&
+          isPassthrough &&
+          pickedSubtitle !== null &&
+          isImageBasedSubtitle(pickedSubtitle.codec);
+        const droppedAsBitmap =
+          Boolean(etvNextPolicy?.sidecarTextOnly) &&
+          pickedSubtitle !== null &&
+          isBitmapSubtitle(pickedSubtitle.codec);
+        const selectedSubtitle =
+          droppedByBurnMode || droppedAsImageBased || droppedAsBitmap
+            ? null
+            : pickedSubtitle;
+
+        if (selectedSubtitle) {
+          trace.selectedSubtitleStream = {
+            index: selectedSubtitle.index ?? 0,
+            codec: selectedSubtitle.codec ?? 'unknown',
+            language:
+              selectedSubtitle.languageCodeISO6392 ??
+              selectedSubtitle.languageCodeISO6391 ??
+              selectedSubtitle.language,
+            type: selectedSubtitle.type,
+            default: selectedSubtitle.default,
+            forced: selectedSubtitle.forced,
+            sdh: selectedSubtitle.sdh,
+          };
+        } else {
+          trace.selectedSubtitleStream = null;
+          if (droppedByBurnMode) {
+            trace.subtitleReason =
+              'Subtitles are omitted in HLS Direct v2 burn mode';
+          } else if (droppedAsImageBased || droppedAsBitmap) {
+            trace.subtitleReason = `Image-based subtitle (${pickedSubtitle?.codec ?? 'unknown'}) cannot be used in passthrough mode`;
+          } else {
+            const ruleName = evaluation.matchedRule?.label ?? 'unlabeled rule';
+            trace.subtitleReason = !evaluation.matchedRule
+              ? 'No rule matched'
+              : evaluation.matchedRule.subtitleAction.type === 'disable'
+                ? `Disabled by rule "${ruleName}"`
+                : `No subtitle stream satisfied rule "${ruleName}"`;
+          }
+        }
+      }
+
+      result.streamSelection = trace;
+    } catch (err) {
+      errors.push(`Stream selection: ${String(err)}`);
+    }
+  }
+
+  /**
+   * Runs the diagnostic transcode through the ErsatzTV next worker instead of
+   * Tunarr's own pipeline.
+   *
+   * The result keeps the same shape the page already renders. `pipeline` holds
+   * the command the worker resolved rather than one Tunarr built, and the
+   * settings the backend drops are reported as errors so a config that streams
+   * differently than it reads says so.
+   */
+  private async troubleshootEtvNext({
+    request,
+    result,
+    errors,
+    channel,
+    lineup,
+    program,
+    streamDetails,
+  }: {
+    request: TroubleshootRequest;
+    result: TroubleshootResult;
+    errors: string[];
+    channel: ChannelOrmWithTranscodeConfig;
+    lineup: Lineup;
+    program: TroubleshootProgram;
+    streamDetails: ProgramStreamResult;
+  }): Promise<TroubleshootResult> {
+    const subtitleMode: SubtitleMode = this.featureFlagService.get(
+      'webvttSidecarEnabled',
+    )
+      ? 'convert'
+      : 'burn';
+
+    await this.traceStreamSelection({
+      channel,
+      lineup,
+      program,
+      streamDetails,
+      result,
+      errors,
+      etvNextSubtitleMode: subtitleMode,
+    });
+
+    const { mediaSourceId } = program;
+    if (mediaSourceId === null) {
+      errors.push(
+        `Program ${program.uuid} has no media source, so there is nothing to stream.`,
+      );
+      return result;
+    }
+
+    const sessionId = uuidv4();
+    const tempDir = path.join(
+      os.tmpdir(),
+      TroubleshootSessionFolderName,
+      sessionId,
     );
+    await fs.mkdir(tempDir, { recursive: true });
+
+    const testDurationMs = request.testDurationSeconds * 1000;
+    const maxStartMs = Math.max(0, program.duration - testDurationMs - 5000);
+
+    const lineupItem: StreamLineupItem = {
+      type: 'program',
+      program: { ...program, mediaSourceId },
+      duration: program.duration,
+      infiniteLoop: false,
+      programBeginMs: +dayjs(),
+      streamDuration: testDurationMs,
+      startOffset: maxStartMs > 0 ? random(0, maxStartMs) : 0,
+    };
+
+    try {
+      const run = await this.etvNextRunner.run({
+        channel,
+        lineupItem,
+        ffmpegSettings: this.settingsDB.ffmpegSettings(),
+        baseDirectory: tempDir,
+        sessionId,
+        timeoutMs: request.testDurationSeconds * 2 * 1000 + 30000,
+        subtitleMode,
+      });
+
+      this.activeSessions.set(sessionId, run.outputDirectory);
+      errors.push(...run.notes);
+
+      const args = run.ffmpegCommand?.split(/\s+/) ?? [];
+      result.pipeline = {
+        hardwareAccelMode: channel.transcodeConfig.hardwareAccelerationMode,
+        builderType: 'ErsatzTvNext',
+        pipelineSteps: [],
+        ffmpegArgs: args,
+        ffmpegArgsString: run.ffmpegCommand ?? '',
+        environmentVariables: {},
+      };
+
+      result.testTranscode = {
+        exitCode: run.exitCode,
+        signal: run.signal,
+        success: run.success,
+        stderrOutput: run.stderr,
+        hlsSessionId: sessionId,
+      };
+
+      if (isNonEmptyString(run.report)) {
+        result.ffmpegLog = run.report;
+      }
+    } catch (err) {
+      errors.push(`ErsatzTV next transcode: ${String(err)}`);
+    }
+
+    this.scheduleSessionCleanup(sessionId, tempDir);
 
     return result;
   }

@@ -383,26 +383,18 @@ export function isMac() {
 export function isWindows() {
   return process.platform === 'win32';
 }
-export function gcd(a: number, b: number) {
+export function gcd(a: number, b: number): number {
+  // Euclid never reaches zero on NaN or Infinity and would spin forever.
+  if (!Number.isFinite(a) || !Number.isFinite(b)) {
+    return NaN;
+  }
+
   a = Math.abs(a);
   b = Math.abs(b);
-
-  if (b > a) {
-    const temp = a;
-    a = b;
-    b = temp;
+  while (b !== 0) {
+    [a, b] = [b, a % b];
   }
-
-  for (;;) {
-    a %= b;
-    if (a === 0) {
-      return b;
-    }
-    b %= a;
-    if (b === 0) {
-      return a;
-    }
-  }
+  return a;
 }
 
 export function makeWritable<T>(obj: DeepReadonly<T>): DeepWritable<T> {
@@ -463,4 +455,13 @@ export function isHttpUrl(input: string): boolean {
   }
   const parsed = URL.parse(input);
   return parsed?.protocol.startsWith('http') ?? false;
+}
+
+/**
+ * Prefixes an http(s) URL with ffmpeg's `cache:` protocol so a looping input
+ * rewinds from a local copy. Without it, a server that ignores Range requests
+ * traps ffmpeg in an endless retry at the first rewind.
+ */
+export function loopableInputLocation(location: string): string {
+  return isHttpUrl(location) ? `cache:${location}` : location;
 }

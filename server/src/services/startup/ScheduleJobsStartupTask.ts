@@ -4,12 +4,11 @@ import { container } from '../../container.ts';
 import type { ISettingsDB } from '../../db/interfaces/ISettingsDB.ts';
 import { CleanupSessionsTask } from '../../tasks/CleanupSessionsTask.ts';
 import { OnDemandChannelStateTask } from '../../tasks/OnDemandChannelStateTask.ts';
+import { PruneFfmpegLogsTask } from '../../tasks/PruneFfmpegLogsTask.ts';
 import { RefreshMediaSourceLibraryTask } from '../../tasks/RefreshMediaSourceLibraryTask.ts';
-import { ScanLibrariesTask } from '../../tasks/ScanLibrariesTask.ts';
 import { ScheduledTask } from '../../tasks/ScheduledTask.ts';
+import { SlotCycleBoundaryTask } from '../../tasks/SlotCycleBoundaryTask.ts';
 import { SubtitleExtractorTask } from '../../tasks/SubtitleExtractorTask.ts';
-import { SyncCollectionsTask } from '../../tasks/SyncCollectionsTask.ts';
-import { SyncCustomShowsTask } from '../../tasks/SyncCustomShowsTask.ts';
 import { NewsBulletinGenerateTask } from '../../tasks/NewsBulletinGenerateTask.ts';
 import { UpdateXmlTvTask } from '../../tasks/UpdateXmlTvTask.ts';
 import { autoFactoryKey, KEYS } from '../../types/inject.ts';
@@ -22,6 +21,7 @@ import {
   minutesCrontab,
   scheduleBackupJobs,
 } from '../Scheduler.ts';
+import { scheduleLibraryScanJobs } from '../libraryScanSchedule.ts';
 import { ChannelLineupMigratorStartupTask } from './ChannelLineupMigratorStartupTask.ts';
 import { SimpleStartupTask } from './IStartupTask.ts';
 
@@ -73,6 +73,19 @@ export class ScheduleJobsStartupTask extends SimpleStartupTask {
     );
 
     GlobalScheduler.scheduleTask(
+      SlotCycleBoundaryTask.ID,
+      new ScheduledTask(
+        SlotCycleBoundaryTask,
+        minutesCrontab(5),
+        container.get<() => SlotCycleBoundaryTask>(SlotCycleBoundaryTask.KEY),
+        undefined,
+        // The startup run is the catch-up pass for channels whose cycles all
+        // aired while the server was down.
+        { runAtStartup: true },
+      ),
+    );
+
+    GlobalScheduler.scheduleTask(
       SubtitleExtractorTask.ID,
       new ScheduledTask(
         SubtitleExtractorTask,
@@ -100,42 +113,18 @@ export class ScheduleJobsStartupTask extends SimpleStartupTask {
       ),
     );
 
-    GlobalScheduler.scheduleTask(
-      ScanLibrariesTask.ID,
-      new ScheduledTask(
-        ScanLibrariesTask,
-        // Offset from the hourly library refresh so scans never start while
-        // library availability is being updated.
-        hoursCrontab(
-          this.settingsDB.globalMediaSourceSettings().rescanIntervalHours,
-          30,
-        ),
-        container.get<() => ScanLibrariesTask>(ScanLibrariesTask.KEY),
-        undefined,
-      ),
+    scheduleLibraryScanJobs(
+      this.settingsDB.globalMediaSourceSettings().scanSchedule,
     );
 
     GlobalScheduler.scheduleTask(
-      SyncCollectionsTask.ID,
+      PruneFfmpegLogsTask.ID,
       new ScheduledTask(
-        SyncCollectionsTask,
-        hoursCrontab(
-          this.settingsDB.globalMediaSourceSettings().rescanIntervalHours,
-        ),
-        container.get<() => SyncCollectionsTask>(SyncCollectionsTask.KEY),
+        PruneFfmpegLogsTask,
+        hoursCrontab(1),
+        () => container.get<PruneFfmpegLogsTask>(PruneFfmpegLogsTask),
         undefined,
-      ),
-    );
-
-    GlobalScheduler.scheduleTask(
-      SyncCustomShowsTask.ID,
-      new ScheduledTask(
-        SyncCustomShowsTask,
-        hoursCrontab(
-          this.settingsDB.globalMediaSourceSettings().rescanIntervalHours,
-        ),
-        container.get<() => SyncCustomShowsTask>(SyncCustomShowsTask.KEY),
-        undefined,
+        { runAtStartup: true },
       ),
     );
 

@@ -1,7 +1,12 @@
 import { faker } from '@faker-js/faker';
 import { describe, expect, it, vi } from 'vitest';
 import { Result } from '@/types/result.js';
-import { PlexApiClient } from './PlexApiClient.js';
+import {
+  PlexMovieSchema,
+  PlexMusicTrackSchema,
+  PlexTvShowSchema,
+} from '@tunarr/types/plex';
+import { PlexApiClient, selectPlexVideoStream } from './PlexApiClient.js';
 
 const { fakeLogger } = vi.hoisted(() => {
   const fakeLogger = {
@@ -418,6 +423,380 @@ describe('PlexApiClient', () => {
         expect.anything(),
         expect.anything(),
       );
+    });
+  });
+
+  describe('getLibrariesRaw', () => {
+    it('reads a response without a Directory key as no libraries', async () => {
+      const { client } = makeMinimalPlexClient();
+
+      vi.spyOn(client, 'doRequest' as never).mockImplementation(() =>
+        Promise.resolve({
+          MediaContainer: { size: 0, allowSync: false, title1: 'Plex Library' },
+        }),
+      );
+
+      const result = await client.getLibrariesRaw();
+
+      expect(result.isSuccess()).toBe(true);
+      expect(result.get().MediaContainer.Directory).toEqual([]);
+    });
+  });
+
+  describe('video stream selection', () => {
+    // Broadcast MPEG-TS recordings list one stream per program. Plex reports
+    // dimensions only on the program that carries picture, and none on Media.
+    function broadcastStreams() {
+      return [
+        { streamType: 1, codec: 'mpeg2video', index: 6 },
+        { streamType: 1, codec: 'mpeg2video', index: 10 },
+        {
+          streamType: 1,
+          codec: 'mpeg2video',
+          index: 5,
+          height: 480,
+          width: 528,
+          frameRate: 29.97,
+          scanType: 'progressive',
+        },
+        { streamType: 1, codec: 'mpeg2video', index: 18 },
+        { streamType: 2, codec: 'ac3', index: 7, channels: 2 },
+      ];
+    }
+
+    function broadcastMovie(streams: unknown[]) {
+      const metadata = makePlexMovieMetadata('1401', 1);
+      const media = metadata.Media[0];
+      if (!media) {
+        throw new Error('fixture has no Media');
+      }
+      return PlexMovieSchema.parse({
+        ...metadata,
+        Media: [
+          {
+            ...media,
+            width: undefined,
+            height: undefined,
+            container: 'mpegts',
+            Part: media.Part.map((part) => ({ ...part, Stream: streams })),
+          },
+        ],
+      });
+    }
+
+    it('parses video streams that lack dimensions', () => {
+      expect(() => broadcastMovie(broadcastStreams())).not.toThrow();
+    });
+
+    it('selects the first video stream with dimensions', () => {
+      const selected = selectPlexVideoStream([
+        { streamType: 1, codec: 'mpeg2video', index: 6 },
+        {
+          streamType: 1,
+          codec: 'mpeg2video',
+          index: 5,
+          height: 480,
+          width: 528,
+        },
+        { streamType: 1, codec: 'h264', index: 9, height: 720, width: 1280 },
+      ]);
+      expect(selected?.index).toBe(5);
+    });
+
+    it('selects nothing when no video stream has dimensions', () => {
+      expect(
+        selectPlexVideoStream([
+          { streamType: 1, codec: 'mpeg2video', index: 6, height: 480 },
+          { streamType: 1, codec: 'mpeg2video', index: 10, width: 528 },
+        ]),
+      ).toBeUndefined();
+    });
+
+    it('skips video streams with zero dimensions', () => {
+      const selected = selectPlexVideoStream([
+        { streamType: 1, codec: 'mpeg2video', index: 6, height: 0, width: 0 },
+        {
+          streamType: 1,
+          codec: 'mpeg2video',
+          index: 5,
+          height: 480,
+          width: 528,
+        },
+      ]);
+      expect(selected?.index).toBe(5);
+    });
+
+    it('builds the media item from the stream with dimensions', () => {
+      const { client } = makeMinimalPlexClient();
+      const result = client.plexMediaStreamsInject(
+        '1401',
+        broadcastMovie(broadcastStreams()),
+      );
+
+      expect(result.isSuccess()).toBe(true);
+      const videoStreams = result
+        .get()
+        .streams.filter((stream) => stream.streamType === 'video');
+      expect(videoStreams).toHaveLength(1);
+      expect(videoStreams[0]?.index).toBe(5);
+      expect(result.get().resolution).toEqual({ widthPx: 528, heightPx: 480 });
+    });
+
+    it('fails when no video stream has dimensions', () => {
+      const { client } = makeMinimalPlexClient();
+      const result = client.plexMediaStreamsInject(
+        '1401',
+        broadcastMovie([
+          { streamType: 1, codec: 'mpeg2video', index: 6 },
+          { streamType: 2, codec: 'ac3', index: 7, channels: 2 },
+        ]),
+      );
+
+      if (!result.isFailure()) {
+        throw new Error('expected a failure');
+      }
+      expect(result.error.cause?.message).toBe(
+        'Plex item ID = 1401 has no video streams with dimensions',
+      );
+      expect(fakeLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('none with dimensions'),
+        '1401',
+        1,
+      );
+    });
+
+    it('fails when the item has no video streams', () => {
+      const { client } = makeMinimalPlexClient();
+      const result = client.plexMediaStreamsInject(
+        '1401',
+        broadcastMovie([
+          { streamType: 2, codec: 'ac3', index: 7, channels: 2 },
+        ]),
+      );
+
+      if (!result.isFailure()) {
+        throw new Error('expected a failure');
+      }
+      expect(result.error.cause?.message).toBe(
+        'Plex item ID = 1401 has no video streams',
+      );
+    });
+
+    it('keeps audio streams when requireVideoStream is false', () => {
+      const { client } = makeMinimalPlexClient();
+      const result = client.plexMediaStreamsInject(
+        '1401',
+        broadcastMovie([
+          { streamType: 2, codec: 'flac', index: 0, channels: 2 },
+        ]),
+        false,
+      );
+
+      expect(result.isSuccess()).toBe(true);
+      expect(result.get().streams).toEqual([
+        expect.objectContaining({
+          streamType: 'audio',
+          codec: 'flac',
+          index: 0,
+          channels: 2,
+        }),
+      ]);
+    });
+
+    function audioOnlyMovie(partDuration: number | undefined) {
+      const movie = broadcastMovie([
+        { streamType: 2, codec: 'flac', index: 0, channels: 2 },
+      ]);
+      return PlexMovieSchema.parse({
+        ...movie,
+        Media: movie.Media.map((media) => ({
+          ...media,
+          duration: undefined,
+          Part: media.Part.map((part) => ({ ...part, duration: partDuration })),
+        })),
+      });
+    }
+
+    it('uses the part duration when Media has none', () => {
+      const { client } = makeMinimalPlexClient();
+      const result = client.plexMediaStreamsInject(
+        '1401',
+        audioOnlyMovie(210_000),
+        false,
+      );
+
+      expect(result.isSuccess()).toBe(true);
+      expect(result.get().duration).toBe(210_000);
+    });
+
+    it('fails when neither Media nor Part has a duration', () => {
+      const { client } = makeMinimalPlexClient();
+      const result = client.plexMediaStreamsInject(
+        '1401',
+        audioOnlyMovie(undefined),
+        false,
+      );
+
+      if (!result.isFailure()) {
+        throw new Error('expected a failure');
+      }
+      expect(result.error.cause?.message).toBe(
+        'Plex item ID = 1401 has no duration',
+      );
+    });
+  });
+
+  describe('getMusicTrack', () => {
+    it('preserves audio streams on tracks without video streams', async () => {
+      const { client, externalLibraryKey } = makeMinimalPlexClient();
+      const track = PlexMusicTrackSchema.parse({
+        ratingKey: '501',
+        key: '/library/metadata/501',
+        guid: 'plex://track/501',
+        librarySectionID: Number(externalLibraryKey),
+        type: 'track',
+        title: 'Track 501',
+        grandparentTitle: 'Artist 1',
+        parentTitle: 'Album 1',
+        duration: 210_000,
+        Media: [
+          {
+            id: 501,
+            duration: 210_000,
+            container: 'flac',
+            audioCodec: 'flac',
+            audioChannels: 2,
+            Part: [
+              {
+                id: 501,
+                key: '/library/parts/501/file.flac',
+                duration: 210_000,
+                file: '/music/Artist/Album/01.flac',
+                container: 'flac',
+                Stream: [
+                  {
+                    streamType: 2,
+                    codec: 'flac',
+                    index: 0,
+                    channels: 2,
+                    selected: true,
+                    displayTitle: 'FLAC (Stereo)',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      vi.spyOn(client, 'doTypeCheckedGet' as never).mockResolvedValueOnce(
+        Result.success({
+          MediaContainer: {
+            size: 1,
+            Metadata: [track],
+          },
+        }) as never,
+      );
+
+      const result = await client.getMusicTrack('501');
+
+      expect(result.isSuccess()).toBe(true);
+      const mediaItem = result.get().mediaItem;
+      expect(mediaItem?.streams).toEqual([
+        expect.objectContaining({
+          streamType: 'audio',
+          codec: 'flac',
+          index: 0,
+          channels: 2,
+          selected: true,
+        }),
+      ]);
+    });
+  });
+
+  describe('search metadata', () => {
+    function mockMetadata(client: PlexApiClient, item: unknown) {
+      vi.spyOn(client, 'doTypeCheckedGet' as never).mockResolvedValueOnce(
+        Result.success({
+          MediaContainer: { size: 1, Metadata: [item] },
+        }) as never,
+      );
+    }
+
+    // Plex calls the critic score `rating` on movies.
+    it('maps movie countries, collections, and ratings', async () => {
+      const { client, externalLibraryKey } = makeMinimalPlexClient();
+      mockMetadata(
+        client,
+        PlexMovieSchema.parse({
+          ...makePlexMovieMetadata('601', Number(externalLibraryKey)),
+          Country: [{ tag: 'Japan' }, { tag: 'France' }],
+          Collection: [{ tag: 'Studio Ghibli' }],
+          audienceRating: 8.6,
+          rating: 9.7,
+        }),
+      );
+
+      const result = await client.getMovie('601');
+
+      expect(result.isSuccess()).toBe(true);
+      expect(result.get()).toMatchObject({
+        countries: [{ name: 'Japan' }, { name: 'France' }],
+        collections: [{ name: 'Studio Ghibli' }],
+        audienceRating: 8.6,
+        criticRating: 9.7,
+      });
+    });
+
+    it('maps a movie without search metadata to empty values', async () => {
+      const { client, externalLibraryKey } = makeMinimalPlexClient();
+      mockMetadata(
+        client,
+        PlexMovieSchema.parse(
+          makePlexMovieMetadata('602', Number(externalLibraryKey)),
+        ),
+      );
+
+      const result = await client.getMovie('602');
+
+      expect(result.isSuccess()).toBe(true);
+      expect(result.get()).toMatchObject({
+        countries: [],
+        collections: [],
+        audienceRating: null,
+        criticRating: null,
+      });
+    });
+
+    // Plex reports no critic score for shows.
+    it('maps show countries, collections, and audience rating', async () => {
+      const { client, externalLibraryKey } = makeMinimalPlexClient();
+      mockMetadata(
+        client,
+        PlexTvShowSchema.parse({
+          ratingKey: '701',
+          key: '/library/metadata/701/children',
+          guid: 'plex://show/701',
+          librarySectionID: Number(externalLibraryKey),
+          type: 'show',
+          title: 'Show 701',
+          leafCount: 10,
+          addedAt: Date.now(),
+          Country: [{ tag: 'United Kingdom' }],
+          Collection: [{ tag: 'Sci-Fi Classics' }],
+          audienceRating: 7.25,
+        }),
+      );
+
+      const result = await client.getShow('701');
+
+      expect(result.isSuccess()).toBe(true);
+      expect(result.get()).toMatchObject({
+        countries: [{ name: 'United Kingdom' }],
+        collections: [{ name: 'Sci-Fi Classics' }],
+        audienceRating: 7.25,
+        criticRating: null,
+      });
     });
   });
 });

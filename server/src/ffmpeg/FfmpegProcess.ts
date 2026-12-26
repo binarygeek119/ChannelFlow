@@ -1,6 +1,7 @@
 import type { ReadableFfmpegSettings } from '@/db/interfaces/ISettingsDB.js';
 import type { Maybe, Nullable } from '@/types/util.js';
 import { isDefined, isWindows } from '@/util/index.js';
+import { FfmpegErrorLogFilePrefix } from '@/util/constants.js';
 import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
 import { FfmpegNumericLogLevels } from '@tunarr/types/schemas';
 import dayjs from 'dayjs';
@@ -12,6 +13,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type stream from 'node:stream';
 import { LastNBytesStream } from '../util/LastNBytesStream.ts';
+import {
+  activeFfmpegReportFiles,
+  makeFfmpegReportFileName,
+} from './ffmpegReportFiles.ts';
 
 export type FfmpegEvents = {
   // Emitted when the process ended with a code === 0, i.e. it exited
@@ -58,6 +63,10 @@ export class FfmpegProcess extends events.EventEmitter<FfmpegEvents> {
     return this.#exited;
   }
 
+  get running() {
+    return this.#running;
+  }
+
   get stdout() {
     if (!this.initialized) {
       return;
@@ -76,7 +85,7 @@ export class FfmpegProcess extends events.EventEmitter<FfmpegEvents> {
     const argsWithTokenRedacted = this.ffmpegArgs
       .join(' ')
       .replaceAll(/(X-Plex-Token=)([A-z0-9_\\-]+)/g, '$1REDACTED')
-      .replaceAll(/(X-Emby-Token:\s)([A-z0-9_\\-]+)/g, '$1REDACTED');
+      .replaceAll(/(X-Emby-Token[:=]\s*)([A-z0-9_\\-]+)/g, '$1REDACTED');
 
     this.#logger.debug(
       `Starting ffmpeg with args: "%s"`,
@@ -88,12 +97,12 @@ export class FfmpegProcess extends events.EventEmitter<FfmpegEvents> {
       ...this.environmentVariables,
     };
 
-    if (this.ffmpegSettings.enableFileLogging) {
-      const normalizedName = this.ffmpegName.toLowerCase().replaceAll(' ', '-');
-      let logPath = path.join(
-        this.logDirectory,
-        `ffmpeg-report-${normalizedName}-%t.log`,
-      );
+    const reportFileName = this.ffmpegSettings.enableFileLogging
+      ? makeFfmpegReportFileName(this.ffmpegName)
+      : undefined;
+
+    if (reportFileName) {
+      let logPath = path.join(this.logDirectory, reportFileName);
       if (isWindows()) {
         logPath = logPath.replaceAll('\\', '/').replaceAll(':/', '\\:/');
       }
@@ -113,6 +122,13 @@ export class FfmpegProcess extends events.EventEmitter<FfmpegEvents> {
       handle.once('exit', () => resolve());
       handle.once('close', () => resolve());
     });
+
+    if (reportFileName) {
+      activeFfmpegReportFiles.add(reportFileName);
+      void this.#exited.then(() =>
+        activeFfmpegReportFiles.delete(reportFileName),
+      );
+    }
 
     this.#running = true;
 
@@ -168,7 +184,7 @@ export class FfmpegProcess extends events.EventEmitter<FfmpegEvents> {
           .replaceAll(' ', '-');
         const outPath = path.join(
           this.logDirectory,
-          `ffmpeg-error-log-${normalizedName}-${+dayjs()}.log`,
+          `${FfmpegErrorLogFilePrefix}${normalizedName}-${+dayjs()}.log`,
         );
 
         this.#logger.info(
@@ -192,11 +208,13 @@ export class FfmpegProcess extends events.EventEmitter<FfmpegEvents> {
         });
 
         if (code === 255 && !this.#processKilled) {
-          if (this.#processHandle) {
-            return;
-          }
+          // ffmpeg exits 255 on SIGTERM or SIGINT, so something outside
+          // Tunarr stopped it. Output already sent ends cleanly; a stream
+          // that never started falls back to the error screen.
 
-          if (!this.#sentData) {
+          if (this.#sentData) {
+            this.emit('end');
+          } else {
             this.emit('error', {
               code: code,
               cmd: `${this.ffmpegPath} ${argsWithTokenRedacted}`,

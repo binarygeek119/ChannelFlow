@@ -1,3 +1,4 @@
+import { ProgramSourceType } from '@/db/schema/base.js';
 import type { ChannelOrm } from '@/db/schema/Channel.js';
 import type { ProgramOrmWithExternalIds } from '@/db/schema/derivedTypes.js';
 import { KEYS } from '@/types/inject.js';
@@ -17,6 +18,7 @@ import type {
   StreamLineupItem,
 } from '../db/derived_types/StreamLineup.ts';
 import {
+  REMOTE_MEDIA_SOURCE_ID,
   createOfflineStreamLineupItem,
   isContentBackedLineupItem,
 } from '../db/derived_types/StreamLineup.ts';
@@ -55,6 +57,16 @@ export type GetCurrentLineupItemRequest = {
   startTime: number;
   allowSkip: boolean;
   sessionToken?: string;
+
+  /**
+   * Whether to record the returned item as played. Defaults to true.
+   *
+   * A caller materializing a schedule ahead of playback passes false. Play
+   * history is stamped with `startTime`, so a read-ahead would otherwise write
+   * rows dated in the future, and the filler cooldown reads history with an
+   * open upper bound — it would treat those as already played.
+   */
+  recordPlayHistory?: boolean;
 };
 
 export class StreamProgramCalculatorError extends WrappedError {
@@ -238,6 +250,7 @@ export class StreamProgramCalculator {
     // Record play history for content-backed items (programs and commercials/fillers)
     // Only record if this is a new playback (not a duplicate request for an already-playing program)
     if (
+      req.recordPlayHistory !== false &&
       isContentBackedLineupItem(lineupItem) &&
       lineupItem.type !== 'fallback'
     ) {
@@ -349,8 +362,13 @@ export class StreamProgramCalculator {
           streamDuration,
         };
 
-        if (backingItem && isNonEmptyString(backingItem.mediaSourceId)) {
-          const mediaSourceId = backingItem.mediaSourceId;
+        if (
+          backingItem &&
+          (isNonEmptyString(backingItem.mediaSourceId) ||
+            backingItem.sourceType === ProgramSourceType.RemoteStream)
+        ) {
+          const mediaSourceId =
+            backingItem.mediaSourceId ?? REMOTE_MEDIA_SOURCE_ID;
           const baseItem = {
             duration: lineupItem.durationMs,
             program: { ...backingItem, mediaSourceId },
@@ -372,6 +390,7 @@ export class StreamProgramCalculator {
               type: 'program',
               infiniteLoop: false,
               startOffset: lineupItem.startOffsetMs ?? 0,
+              customShowId: lineupItem.customShowId,
             } satisfies ProgramStreamLineupItem;
           }
         } else if (backingItem) {
@@ -513,12 +532,16 @@ export class StreamProgramCalculator {
         );
         if (!fillerProgram) {
           throw new Error(`Expected program with ID ${filler.uuid}`);
-        } else if (!isNonEmptyString(fillerProgram.mediaSourceId)) {
+        } else if (
+          !isNonEmptyString(fillerProgram.mediaSourceId) &&
+          fillerProgram.sourceType !== ProgramSourceType.RemoteStream
+        ) {
           throw new Error(
             `Expected program with media source ID when querying program ID ${filler.uuid}`,
           );
         }
-        const mediaSourceId = fillerProgram.mediaSourceId;
+        const mediaSourceId =
+          fillerProgram.mediaSourceId ?? REMOTE_MEDIA_SOURCE_ID;
         let fillerstart = 0;
         // If we have a special, push it on the lineup
         if (isSpecial) {

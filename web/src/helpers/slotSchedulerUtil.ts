@@ -5,17 +5,31 @@ import type {
   CondensedChannelProgram,
   ContentProgram,
 } from '@tunarr/types';
-import type { BaseSlot, OverflowConfig, RandomSlot } from '@tunarr/types/api';
+import { seq } from '@tunarr/shared/util';
+import type {
+  BaseSlot,
+  OverflowConfig,
+  RandomSlot,
+  RandomSlotSchedule,
+  TimeSlotSchedule,
+  UpdateChannelProgrammingRequest,
+} from '@tunarr/types/api';
+import { slotIsLinkable } from '@tunarr/types/api';
+import { msg } from '@lingui/core/macro';
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration';
+import localizedFormat from 'dayjs/plugin/localizedFormat';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import { some } from 'lodash-es';
+import { filter, some, upperFirst } from 'lodash-es';
 import type { StrictExclude, StrictExtract } from 'ts-essentials';
-import { match, P } from 'ts-pattern';
-import type { DropdownOption } from './DropdownOption.ts';
+import type {
+  DropdownOption,
+  TranslatableDropdownOption,
+} from './DropdownOption.ts';
 import { extractProgramGrandparent } from './programUtil.ts';
 
 dayjs.extend(duration);
+dayjs.extend(localizedFormat);
 dayjs.extend(relativeTime);
 
 export type CustomShowProgramOption = DropdownOption<string> & {
@@ -49,7 +63,7 @@ export type SmartCollectionOption = DropdownOption<string> & {
 
 export type ProgramOption =
   | (DropdownOption<string> & {
-      type: 'movie' | 'flex';
+      type: 'flex';
     })
   | CustomShowProgramOption
   | RedirectProgramOption
@@ -61,7 +75,6 @@ export type ProgramOptionType = ProgramOption['type'];
 
 // TODO: This is duped with the shared package, put it somewhere better
 export type SlotId =
-  | 'movie'
   | `show.${string}`
   | `custom-show.${string}`
   | `filler.${string}`
@@ -69,48 +82,54 @@ export type SlotId =
   | `flex`
   | `smart-collection.${string}`;
 
-export const padOptions: DropdownOption<number>[] = [
-  { value: 1, description: 'Do not pad' },
-  { value: 5 * 60 * 1000, description: '0:00, 0:05, 0:10, ..., 0:55' },
-  { value: 10 * 60 * 1000, description: '0:00, 0:10, 0:20, ..., 0:50' },
-  { value: 15 * 60 * 1000, description: '0:00, 0:15, 0:30, ..., 0:45' },
-  { value: 30 * 60 * 1000, description: '0:00, 0:30' },
-  { value: 1 * 60 * 60 * 1000, description: '0:00' },
+export const padOptions: TranslatableDropdownOption<number>[] = [
+  { value: 1, description: msg`Do not pad` },
+  { value: 5 * 60 * 1000, description: msg`0:00, 0:05, 0:10, ..., 0:55` },
+  { value: 10 * 60 * 1000, description: msg`0:00, 0:10, 0:20, ..., 0:50` },
+  { value: 15 * 60 * 1000, description: msg`0:00, 0:15, 0:30, ..., 0:45` },
+  { value: 30 * 60 * 1000, description: msg`0:00, 0:30` },
+  { value: 1 * 60 * 60 * 1000, description: msg`0:00` },
 ];
 
-export const flexOptions: DropdownOption<'end' | 'distribute'>[] = [
-  { value: 'distribute', description: 'Between videos' },
-  { value: 'end', description: 'End of the slot' },
+export const flexOptions: TranslatableDropdownOption<'end' | 'distribute'>[] = [
+  { value: 'distribute', description: msg`Between videos` },
+  { value: 'end', description: msg`End of the slot` },
 ];
 
-export const latenessOptions: DropdownOption<number>[] = [
-  dayjs.duration(5, 'minutes'),
-  dayjs.duration(10, 'minutes'),
-  dayjs.duration(15, 'minutes'),
-  dayjs.duration(30, 'minutes'),
-  dayjs.duration(1, 'hour'),
-  dayjs.duration(2, 'hours'),
-  dayjs.duration(4, 'hours'),
-  dayjs.duration(8, 'hours'),
-]
-  .map((dur) => ({ value: dur.asMilliseconds(), description: dur.humanize() }))
-  .concat([
-    { value: 0, description: 'Do not allow' },
-    {
-      value: dayjs.duration(1, 'day').asMilliseconds(),
-      description: 'Any amount',
-    },
-  ]);
+// dayjs humanize() would run once at import, before the UI locale loads, so
+// these labels are Lingui messages instead.
+export const latenessOptions: TranslatableDropdownOption<number>[] = [
+  ...(
+    [
+      [dayjs.duration(5, 'minutes'), msg`5 minutes`],
+      [dayjs.duration(10, 'minutes'), msg`10 minutes`],
+      [dayjs.duration(15, 'minutes'), msg`15 minutes`],
+      [dayjs.duration(30, 'minutes'), msg`30 minutes`],
+      [dayjs.duration(1, 'hour'), msg`1 hour`],
+      [dayjs.duration(2, 'hours'), msg`2 hours`],
+      [dayjs.duration(4, 'hours'), msg`4 hours`],
+      [dayjs.duration(8, 'hours'), msg`8 hours`],
+    ] as const
+  ).map(([dur, description]) => ({
+    value: dur.asMilliseconds(),
+    description,
+  })),
+  { value: 0, description: msg`Do not allow` },
+  {
+    value: dayjs.duration(1, 'day').asMilliseconds(),
+    description: msg`Any amount`,
+  },
+];
 
-export const overflowOptions: DropdownOption<string>[] = [
-  { value: '0', description: 'Do not allow' },
-  { value: String(5 * 60 * 1000), description: '5 minutes' },
-  { value: String(10 * 60 * 1000), description: '10 minutes' },
-  { value: String(15 * 60 * 1000), description: '15 minutes' },
-  { value: String(30 * 60 * 1000), description: '30 minutes' },
-  { value: String(60 * 60 * 1000), description: '1 hour' },
-  { value: String(2 * 60 * 60 * 1000), description: '2 hours' },
-  { value: 'oneExtra', description: 'One extra item' },
+export const overflowOptions: TranslatableDropdownOption<string>[] = [
+  { value: '0', description: msg`Do not allow` },
+  { value: String(5 * 60 * 1000), description: msg`5 minutes` },
+  { value: String(10 * 60 * 1000), description: msg`10 minutes` },
+  { value: String(15 * 60 * 1000), description: msg`15 minutes` },
+  { value: String(30 * 60 * 1000), description: msg`30 minutes` },
+  { value: String(60 * 60 * 1000), description: msg`1 hour` },
+  { value: String(2 * 60 * 60 * 1000), description: msg`2 hours` },
+  { value: 'oneExtra', description: msg`One extra item` },
 ];
 
 export function overflowToDropdownValue(config: OverflowConfig): string {
@@ -141,11 +160,6 @@ export const lineupItemAppearsInSchedule = (
         return item.type === 'redirect';
       case 'flex':
         return item.type === 'flex';
-      case 'movie':
-        return (
-          (item.type === 'content' && item.program.type === 'movie') ||
-          (item.type === 'custom' && item.program?.program.type === 'movie')
-        );
       case 'smart-collection':
         return true;
       case 'show': {
@@ -167,8 +181,6 @@ export const slotOptionIsScheduled = (
   option: ProgramOption,
 ) => {
   switch (option.type) {
-    case 'movie':
-      return some(slots, (slot) => slot.type === 'movie');
     case 'flex':
       return true;
     case 'custom-show':
@@ -281,6 +293,52 @@ export function withSlotTimeOfDay(
   return timeOfDay + dayOfWeek * OneDayMillis;
 }
 
+/**
+ * A slot's start as a date, for labels and time pickers.
+ *
+ * A slot offset is a wall-clock day and time counted from Sunday 00:00, not
+ * an elapsed duration. Adding it to the start of the current week would shift
+ * the time by an hour in a week with a DST change, and `startOf('week')`
+ * starts on Monday in most locales, which moved every slot to the next day.
+ * So the date falls on a fixed week instead: January 7, 2024 is a Sunday,
+ * and no time zone changes its clocks that week.
+ */
+export function timeSlotStartDate(period: SlotPeriod, startTime: number) {
+  const timeOfDay = dayjs.duration(startTime % OneDayMillis);
+  return dayjs(
+    new Date(
+      2024,
+      0,
+      7 + (period === 'week' ? slotDayOfWeek(startTime) : 0),
+      timeOfDay.hours(),
+      timeOfDay.minutes(),
+    ),
+  );
+}
+
+/**
+ * Labels a time slot by its start: the time for a daily slot, and the weekday
+ * and time for a weekly one, such as "Martedì 08:00" in Italian ("Mar 08:00"
+ * with the short name). `locale` is a dayjs locale name, such as the one
+ * `useDayjs()().locale()` returns, so the 12/24-hour setting applies.
+ */
+export function formatTimeSlotStart(
+  locale: string,
+  period: SlotPeriod,
+  startTime: number,
+  weekday: 'short' | 'long' = 'long',
+): string {
+  const start = timeSlotStartDate(period, startTime).locale(locale);
+  switch (period) {
+    case 'day':
+      return start.format('LT');
+    case 'week':
+      return upperFirst(
+        start.format(weekday === 'short' ? 'ddd LT' : 'dddd LT'),
+      );
+  }
+}
+
 type SlotTypeWithOrdering = StrictExclude<
   BaseSlot['type'],
   'redirect' | 'flex'
@@ -289,68 +347,64 @@ type SlotWithOrdering = StrictExtract<BaseSlot, { type: SlotTypeWithOrdering }>;
 
 const AlphanumericSortOpt = {
   value: 'alphanumeric',
-  description: 'Alphanumeric',
+  description: msg`Alphanumeric`,
 } as const;
 
 const ChronologicalSortOpt = {
   value: 'chronological',
-  description: 'Chronological',
+  description: msg`Chronological`,
 } as const;
 const ShuffleSortOpt = {
   value: 'shuffle',
-  description: 'Shuffle',
+  // "Shuffle" alone is also an action button; this one is an ordering.
+  description: msg({ message: 'Shuffle', context: 'slot order' }),
 } as const;
 const NextEpSortOpt = {
   value: 'next',
-  description: 'Next Episode',
+  description: msg`Next Episode`,
 } as const;
 const OrderedShuffleSortOpt = {
   value: 'ordered_shuffle',
-  description: 'Ordered Shuffle',
+  description: msg`Ordered Shuffle`,
 } as const;
 const ShufflePreferLongSortOpt = {
   value: 'shuffle_prefer_long',
-  description: 'Shuffle (prefer long)',
-  helperText: 'Shuffles filler items, prefering those with longer duration',
+  description: msg`Shuffle (prefer long)`,
+  helperText: msg`Shuffles filler items, prefering those with longer duration`,
 } as const;
 const ShufflePreferShortSortOpt = {
   value: 'shuffle_prefer_short',
-  description: 'Shuffle (prefer short)',
-  helperText: 'Shuffles filler items, prefering those with shorter duration',
+  description: msg`Shuffle (prefer short)`,
+  helperText: msg`Shuffles filler items, prefering those with shorter duration`,
 } as const;
 const UniformShuffleSortOpt = {
   value: 'uniform',
-  description: 'Shuffle (uniform)',
-  helperText: 'Randomizes filler items with no weighting',
+  description: msg`Shuffle (uniform)`,
+  helperText: msg`Randomizes filler items with no weighting`,
 } as const;
 
 export function slotOrderOptions(
   slotProgrammingType: SlotTypeWithOrdering,
-): DropdownOption<SlotWithOrdering['order']>[] {
-  return match(slotProgrammingType)
-    .with('movie', () => [
-      AlphanumericSortOpt,
-      ChronologicalSortOpt,
-      ShuffleSortOpt,
-    ])
-    .with(P.union('show', 'custom-show'), () => [
-      NextEpSortOpt,
-      OrderedShuffleSortOpt,
-      ShuffleSortOpt,
-    ])
-    .with('filler', () => [
-      ShufflePreferLongSortOpt,
-      ShufflePreferShortSortOpt,
-      UniformShuffleSortOpt,
-    ])
-    .with('smart-collection', () => [
-      AlphanumericSortOpt,
-      ChronologicalSortOpt,
-      ShuffleSortOpt,
-      NextEpSortOpt,
-      OrderedShuffleSortOpt,
-    ])
-    .exhaustive();
+): TranslatableDropdownOption<SlotWithOrdering['order']>[] {
+  switch (slotProgrammingType) {
+    case 'show':
+    case 'custom-show':
+      return [NextEpSortOpt, OrderedShuffleSortOpt, ShuffleSortOpt];
+    case 'filler':
+      return [
+        ShufflePreferLongSortOpt,
+        ShufflePreferShortSortOpt,
+        UniformShuffleSortOpt,
+      ];
+    case 'smart-collection':
+      return [
+        AlphanumericSortOpt,
+        ChronologicalSortOpt,
+        ShuffleSortOpt,
+        NextEpSortOpt,
+        OrderedShuffleSortOpt,
+      ];
+  }
 }
 
 export type CustomShowAvailability = 'available' | 'empty' | 'missing';
@@ -394,36 +448,98 @@ export function unavailableCustomShowSlotIndexes(
   return indexes;
 }
 
-export const ProgramOptionTypes: DropdownOption<ProgramOptionType>[] = [
-  {
-    value: 'flex',
-    description: 'Flex',
-  },
-  {
-    value: 'custom-show',
-    description: 'Custom Show',
-  },
-  {
-    value: 'movie',
-    description: 'Movies',
-  },
-  {
-    value: 'redirect',
-    description: 'Channel Redirect',
-  },
-  {
-    value: 'show',
-    description: 'Show',
-  },
-  {
-    value: 'filler',
-    description: 'Filler List',
-  },
-  {
-    value: 'smart-collection',
-    description: 'Smart Collection',
-  },
-];
+// A new slot schedule rebuilds each cycle. An existing one keeps its setting,
+// and an on-demand channel never rebuilds.
+export function initialRebuildEachCycle(
+  saved: { schedule?: unknown; rebuildEachCycle?: boolean },
+  onDemand: boolean,
+): boolean {
+  if (onDemand) {
+    return false;
+  }
+  return saved.schedule ? (saved.rebuildEachCycle ?? false) : true;
+}
+
+// The server ignores start time edits on a rebuilding channel. The field stays
+// locked until the schedule says whether the channel rebuilds, so an edit
+// can't silently revert.
+export function isStartTimeLocked(
+  isNew: boolean,
+  scheduleLoaded: boolean,
+  rebuilding: boolean,
+): boolean {
+  return !isNew && (!scheduleLoaded || rebuilding);
+}
+
+export type SlotScheduleSaveRequest = StrictExtract<
+  UpdateChannelProgrammingRequest,
+  { type: 'time' | 'random' }
+>;
+
+// The program list holds only programs some slot can air. The server builds
+// every cycle from it.
+export function slotScheduleSaveRequest(
+  schedule: TimeSlotSchedule | RandomSlotSchedule,
+  lineup: ChannelProgram[],
+  randomState: { seed?: number[]; discardCount?: number } | undefined,
+  rebuildEachCycle: boolean,
+): SlotScheduleSaveRequest {
+  const programs = seq.collect(
+    filter(lineup, (item) => lineupItemAppearsInSchedule(schedule.slots, item)),
+    (item) => {
+      switch (item.type) {
+        case 'custom':
+        case 'content':
+          return item.id;
+        case 'redirect':
+        case 'flex':
+        case 'filler':
+          return null;
+      }
+    },
+  );
+  const rest = {
+    programs,
+    seed: randomState?.seed,
+    discardCount: randomState?.discardCount,
+    rebuildEachCycle,
+  };
+
+  switch (schedule.type) {
+    case 'time':
+      return { type: 'time', schedule, ...rest };
+    case 'random':
+      return { type: 'random', schedule, ...rest };
+  }
+}
+
+export const ProgramOptionTypes: TranslatableDropdownOption<ProgramOptionType>[] =
+  [
+    {
+      value: 'flex',
+      description: msg`Flex`,
+    },
+    {
+      value: 'custom-show',
+      description: msg`Playlist`,
+    },
+    {
+      value: 'redirect',
+      description: msg`Channel Redirect`,
+    },
+    {
+      value: 'show',
+      description: msg`Show`,
+    },
+    {
+      value: 'filler',
+      description: msg`Filler List`,
+    },
+    {
+      value: 'smart-collection',
+      description: msg`Smart Collection`,
+    },
+  ];
 
 export const getTimeSlotId = (programming: TimeSlotViewModel): SlotId => {
   switch (programming.type) {
@@ -439,9 +555,7 @@ export const getTimeSlotId = (programming: TimeSlotViewModel): SlotId => {
     case 'filler':
       return `${programming.type}.${programming.fillerListId}`;
     case 'flex':
-    case 'movie': {
       return programming.type;
-    }
     case 'smart-collection': {
       return `${programming.type}.${programming.smartCollectionId}`;
     }
@@ -462,9 +576,7 @@ export const getRandomSlotId = (programming: RandomSlot): SlotId => {
     case 'filler':
       return `${programming.type}.${programming.fillerListId}`;
     case 'flex':
-    case 'movie': {
       return programming.type;
-    }
     case 'smart-collection':
       return `${programming.type}.${programming.smartCollectionId}`;
   }
@@ -480,15 +592,15 @@ export const getSlotIdForProgram = (
         const materialized = lookup[program.id];
         if (materialized) {
           switch (materialized.program.type) {
-            case 'movie':
-            case 'music_video':
-            case 'other_video':
-              return 'movie';
             case 'episode':
               return isNonEmptyString(materialized.program.show?.uuid)
                 ? `show.${materialized.program.show?.uuid}`
                 : undefined;
+            case 'movie':
+            case 'music_video':
+            case 'other_video':
             case 'track':
+            case 'remote_stream':
               return;
           }
         }
@@ -505,3 +617,21 @@ export const getSlotIdForProgram = (
       return 'flex';
   }
 };
+
+/**
+ * Counts how many slots in `slots` share an iteration group with `slot`.
+ * Unlinked slots (or non-linkable slots like filler/flex/redirect) return 1.
+ */
+export function linkedSlotCountFor(
+  slots: readonly BaseSlot[],
+  slot: BaseSlot,
+): number {
+  const group = slotIsLinkable(slot) ? slot.iterationGroup : undefined;
+  if (!group) {
+    return 1;
+  }
+  return slots.filter(
+    (candidate) =>
+      slotIsLinkable(candidate) && candidate.iterationGroup === group,
+  ).length;
+}

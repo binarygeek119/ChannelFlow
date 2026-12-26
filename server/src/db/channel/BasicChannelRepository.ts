@@ -4,26 +4,31 @@ import { KEYS } from '@/types/inject.js';
 import { Result } from '@/types/result.js';
 import type { Maybe } from '@/types/util.js';
 import dayjs from '@/util/dayjs.js';
-import type { SaveableChannel, Watermark } from '@tunarr/types';
+import { isLocalServerUrl } from '@/util/serverUtil.js';
+import type {
+  SaveableChannel,
+  UpdateChannelRequest,
+  Watermark,
+} from '@tunarr/types';
 import { desc, eq, sql } from 'drizzle-orm';
 import { inject, injectable } from 'inversify';
 import type { Kysely } from 'kysely';
 import { isEmpty, isNil, isUndefined, map, sum } from 'lodash-es';
 import type { MarkRequired } from 'ts-essentials';
 import { v4 } from 'uuid';
+import type { ChannelLineupLock } from '../../services/ChannelLineupLock.ts';
 import { isDefined, isNonEmptyString } from '../../util/index.ts';
 import type { ChannelAndLineup } from '../interfaces/IChannelDB.ts';
 import type { NewChannelOrm } from '../schema/Channel.ts';
 import { Channel } from '../schema/Channel.ts';
+import { ChannelFallback } from '../schema/ChannelFallback.ts';
 import { ChannelFillerShow } from '../schema/ChannelFillerShow.ts';
 import { ChannelPrograms } from '../schema/ChannelPrograms.ts';
 import type { DB } from '../schema/db.ts';
 import type { ChannelOrmWithRelations } from '../schema/derivedTypes.ts';
 import type { DrizzleDBAccess } from '../schema/index.ts';
-import type { NewChannelSubtitlePreferenceOrm } from '../schema/SubtitlePreferences.ts';
-import { ChannelSubtitlePreferences } from '../schema/SubtitlePreferences.ts';
 import type { ChannelReadOpsRepository } from './ChannelReadOpsRepository.ts';
-import type { LineupRepository } from './LineupRepository.ts';
+import { LineupRepository } from './LineupRepository.ts';
 
 function sanitizeChannelWatermark(
   watermark: Maybe<Watermark>,
@@ -48,9 +53,10 @@ function roundToMinute(timestamp: number) {
 
 // Duration is left out because it always follows the lineup. A settings form
 // loaded before a lineup change would otherwise write back a stale cycle.
+// startTime is written only when the request carries it, for the same reason.
 
 function updateRequestToChannel(
-  updateReq: SaveableChannel,
+  updateReq: UpdateChannelRequest,
 ): Partial<NewChannelOrm> {
   const sanitizedWatermark = sanitizeChannelWatermark(updateReq.watermark);
 
@@ -61,7 +67,10 @@ function updateRequestToChannel(
     guideMinimumDuration: updateReq.guideMinimumDuration,
     groupTitle: updateReq.groupTitle,
     disableFillerOverlay: updateReq.disableFillerOverlay,
-    startTime: roundToMinute(updateReq.startTime),
+    startTime:
+      updateReq.startTime !== undefined
+        ? roundToMinute(updateReq.startTime)
+        : undefined,
     offline: updateReq.offline,
     name: updateReq.name,
     stealth: updateReq.stealth,
@@ -71,6 +80,8 @@ function updateRequestToChannel(
     streamMode: updateReq.streamMode,
     subtitlesEnabled: updateReq.subtitlesEnabled,
     aiConfig: updateReq.aiConfig ?? null,
+    useEtvNext: updateReq.useEtvNext,
+    streamSelectionProfileId: updateReq.streamSelectionProfileId,
   } satisfies Partial<NewChannelOrm>;
 }
 
@@ -98,6 +109,8 @@ function createRequestToChannel(saveReq: SaveableChannel): NewChannelOrm {
     transcodeConfigId: saveReq.transcodeConfigId,
     subtitlesEnabled: saveReq.subtitlesEnabled,
     aiConfig: saveReq.aiConfig ?? null,
+    useEtvNext: saveReq.useEtvNext,
+    streamSelectionProfileId: saveReq.streamSelectionProfileId ?? null,
   } satisfies NewChannelOrm;
 }
 
@@ -110,6 +123,7 @@ export class BasicChannelRepository {
     @inject(KEYS.ChannelReadOpsRepository)
     private channelReadOpsRepo: ChannelReadOpsRepository,
     @inject(KEYS.LineupRepository) private lineupRepository: LineupRepository,
+    @inject(KEYS.ChannelLineupLock) private lineupLock: ChannelLineupLock,
   ) {}
 
   async saveChannel(
@@ -151,20 +165,13 @@ export class BasicChannelRepository {
           .all();
       }
 
-      const subtitlePreferences = createReq.subtitlePreferences?.map(
-        (pref) =>
-          ({
-            channelId: channel.uuid,
-            uuid: v4(),
-            languageCode: pref.langugeCode,
-            allowExternal: pref.allowExternal,
-            allowImageBased: pref.allowImageBased,
-            filterType: pref.filter,
-            priority: pref.priority,
-          }) satisfies NewChannelSubtitlePreferenceOrm,
-      );
-      if (subtitlePreferences) {
-        tx.insert(ChannelSubtitlePreferences).values(subtitlePreferences).run();
+      if (isNonEmptyString(createReq.fallbackProgramId)) {
+        tx.insert(ChannelFallback)
+          .values({
+            channelUuid: channel.uuid,
+            programUuid: createReq.fallbackProgramId,
+          })
+          .run();
       }
 
       return {
@@ -191,9 +198,22 @@ export class BasicChannelRepository {
     };
   }
 
-  async updateChannel(
+  // The channel row and the lineup file are read, changed and written back
+  // here, so the whole thing runs under the channel's lineup lock.
+  updateChannel(
     id: string,
-    updateReq: SaveableChannel,
+    updateReq: UpdateChannelRequest,
+  ): Promise<
+    ChannelAndLineup<MarkRequired<ChannelOrmWithRelations, 'fillerShows'>>
+  > {
+    return this.lineupLock.run(id, () =>
+      this.updateChannelLocked(id, updateReq),
+    );
+  }
+
+  private async updateChannelLocked(
+    id: string,
+    updateReq: UpdateChannelRequest,
   ): Promise<
     ChannelAndLineup<MarkRequired<ChannelOrmWithRelations, 'fillerShows'>>
   > {
@@ -203,15 +223,25 @@ export class BasicChannelRepository {
       throw new ChannelNotFoundError(id);
     }
 
+    // loadLineupConfig reads the same file but hands back only a few of its
+    // fields, so it cannot answer this.
+    const currentLineup = await this.lineupRepository.loadLineup(id);
     const update = updateRequestToChannel(updateReq);
+
+    // The server owns a rebuilding channel's start time, which follows the
+    // cycles as they air, down to the millisecond. A settings form holding the
+    // value it loaded would rewind it by a whole cycle, and the rounding would
+    // shift the lineup off the slot clock.
+    if (currentLineup.rebuildEachCycle) {
+      delete update.startTime;
+    }
 
     if (
       isNonEmptyString(updateReq.watermark?.url) &&
       URL.canParse(updateReq.watermark.url)
     ) {
-      const url = updateReq.watermark?.url;
-      const parsed = new URL(url);
-      if (!parsed.hostname.includes('localhost')) {
+      const url = updateReq.watermark.url;
+      if (!isLocalServerUrl(new URL(url))) {
         await Result.attemptAsync(() =>
           this.cacheImageService.getOrDownloadImageUrl(url),
         );
@@ -238,37 +268,26 @@ export class BasicChannelRepository {
 
         tx.insert(ChannelFillerShow).values(channelFillerShows).run();
       }
-      const subtitlePreferences = updateReq.subtitlePreferences?.map(
-        (pref) =>
-          ({
-            channelId: channel.uuid,
-            uuid: v4(),
-            languageCode: pref.langugeCode,
-            allowExternal: pref.allowExternal,
-            allowImageBased: pref.allowImageBased,
-            filterType: pref.filter,
-            priority: pref.priority,
-          }) satisfies NewChannelSubtitlePreferenceOrm,
-      );
-      tx.delete(ChannelSubtitlePreferences)
-        .where(eq(ChannelSubtitlePreferences.channelId, channel.uuid))
-        .run();
-      if (subtitlePreferences) {
-        tx.insert(ChannelSubtitlePreferences).values(subtitlePreferences).run();
+      // A channel has at most one fallback, so replace rather than add.
+      if (updateReq.fallbackProgramId !== undefined) {
+        tx.delete(ChannelFallback)
+          .where(eq(ChannelFallback.channelUuid, channel.uuid))
+          .run();
+        if (isNonEmptyString(updateReq.fallbackProgramId)) {
+          tx.insert(ChannelFallback)
+            .values({
+              channelUuid: channel.uuid,
+              programUuid: updateReq.fallbackProgramId,
+            })
+            .run();
+        }
       }
     });
 
     if (isDefined(updateReq.onDemand)) {
       const db = await this.lineupRepository.getFileDb(id);
       await db.update((lineup) => {
-        if (updateReq.onDemand?.enabled ?? false) {
-          lineup.onDemandConfig = {
-            state: 'paused',
-            cursor: 0,
-          };
-        } else {
-          delete lineup['onDemandConfig'];
-        }
+        LineupRepository.applyOnDemandRequest(updateReq.onDemand, lineup);
       });
     }
 
@@ -389,6 +408,18 @@ export class BasicChannelRepository {
         )
         .run();
 
+      tx.insert(ChannelFallback)
+        .select(
+          tx
+            .select({
+              channelUuid: sql<string>`${newChannelId}`.as('channelUuid'),
+              programUuid: ChannelFallback.programUuid,
+            })
+            .from(ChannelFallback)
+            .where(eq(ChannelFallback.channelUuid, channel.uuid)),
+        )
+        .run();
+
       return { ...newChannel, fillerShows };
     });
 
@@ -413,9 +444,6 @@ export class BasicChannelRepository {
       marked = true;
 
       this.drizzleDB.transaction((tx) => {
-        tx.delete(ChannelSubtitlePreferences)
-          .where(eq(ChannelSubtitlePreferences.channelId, channelId))
-          .run();
         tx.delete(Channel).where(eq(Channel.uuid, channelId)).run();
       });
 

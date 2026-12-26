@@ -8,7 +8,7 @@ import { sumBy } from 'lodash-es';
 import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import { MersenneTwister19937, Random } from 'random-js';
-import { describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createFakeProgramOrm } from '../../testing/fakes/entityCreators.ts';
 import { ScheduleValidationError } from '../../types/errors.ts';
 import { RandomSlotScheduler } from './RandomSlotsService.ts';
@@ -49,7 +49,8 @@ describe('randomSlotsService', () => {
             type: 'fixed',
             durationMs: +dayjs.duration({ hours: 3 }),
           },
-          type: 'movie',
+          type: 'custom-show',
+          customShowId: randomUUID(),
           order: 'next',
           direction: 'asc',
         },
@@ -431,6 +432,7 @@ describe('random slot scheduler termination', () => {
   const oneDay = 24 * oneHour;
   const midnight = dayjs('2024-01-01T00:00:00.000Z');
   const distributions = ['none', 'uniform', 'weighted'] as const;
+  const moviesShowId = randomUUID();
 
   const makeMovies = (
     prefix: string,
@@ -446,7 +448,7 @@ describe('random slot scheduler termination', () => {
         originalAirDate: `2000-01-${String(i + 1).padStart(2, '0')}`,
       }),
       parentFillerLists: [],
-      parentCustomShows: [],
+      parentCustomShows: [{ customShowId: moviesShowId, index: i }],
       parentSmartCollections: [],
     }));
 
@@ -484,7 +486,8 @@ describe('random slot scheduler termination', () => {
     cooldownMs = 0,
   ): RandomSlot => ({
     id: randomUUID(),
-    type: 'movie',
+    type: 'custom-show',
+    customShowId: moviesShowId,
     order: 'next',
     direction: 'asc',
     weight: 1,
@@ -512,7 +515,9 @@ describe('random slot scheduler termination', () => {
 
   const contentIds = (result: SlotScheduleResult) =>
     result.lineup.flatMap((item) =>
-      item.type === 'content' && 'id' in item && item.id ? [item.id] : [],
+      (item.type === 'content' || item.type === 'custom') && item.id
+        ? [item.id]
+        : [],
     );
 
   test.each(distributions)(
@@ -578,7 +583,7 @@ describe('random slot scheduler termination', () => {
     let offset = 0;
     const contentStarts: number[] = [];
     for (const item of result.lineup) {
-      if (item.type === 'content') {
+      if (item.type === 'custom') {
         contentStarts.push(offset);
       }
       offset += item.duration;
@@ -729,10 +734,11 @@ describe('random slot scheduler termination', () => {
 });
 
 describe('random slot pad coverage with a fallback filler', () => {
+  const moviesShowId = randomUUID();
   const oneMin = 60 * 1000;
   const oneDay = 24 * 60 * oneMin;
   const slotMs = 30 * oneMin;
-  const midnight = dayjs('2024-01-01T00:00:00.000Z');
+  const midnight = dayjs('2024-01-01');
 
   const makeMovies = (
     count: number,
@@ -746,7 +752,7 @@ describe('random slot pad coverage with a fallback filler', () => {
         duration: durationMs,
       }),
       parentFillerLists: [],
-      parentCustomShows: [],
+      parentCustomShows: [{ customShowId: moviesShowId, index: i }],
       parentSmartCollections: [],
     })) satisfies SlotSchedulerProgram[];
 
@@ -783,7 +789,8 @@ describe('random slot pad coverage with a fallback filler', () => {
           weight: 100,
           cooldownMs: 0,
           durationSpec: { type: 'fixed', durationMs: slotMs },
-          type: 'movie',
+          type: 'custom-show',
+          customShowId: moviesShowId,
           order: 'next',
           direction: 'asc',
           filler: [
@@ -814,20 +821,163 @@ describe('random slot pad coverage with a fallback filler', () => {
     const shape = result.lineup
       .slice(0, 4)
       .map((item) =>
-        item.type === 'content' && 'id' in item
-          ? `content:${item.id}`
+        item.type === 'custom'
+          ? `custom:${item.id}`
           : `${item.type}:${item.duration / oneMin}min`,
       );
 
     expect(shape).toEqual([
-      'content:movie-1',
+      'custom:movie-1',
       'filler:5min',
-      'content:movie-2',
+      'custom:movie-2',
       'filler:5min',
     ]);
-    expect(result.lineup.filter((item) => item.type === 'flex')).toHaveLength(0);
+    expect(result.lineup.filter((item) => item.type === 'flex')).toHaveLength(
+      0,
+    );
     // maxDays: 1 fills up to start + (maxDays + 1) days. 96 slots of 30 minutes
     // is 2880 minutes; with the pad covered twice it comes out at 3360.
     expect(sumBy(result.lineup, 'duration')).toBe(2 * oneDay);
   });
+});
+
+describe('random slot seed reproducibility', () => {
+  const oneHour = 60 * 60 * 1000;
+  const midnight = dayjs('2024-01-01T00:00:00.000Z');
+  const moviesShowId = randomUUID();
+
+  const movies: SlotSchedulerProgram[] = Array.from({ length: 30 }, (_, i) => ({
+    ...createFakeProgramOrm({
+      uuid: `movie-${i + 1}`,
+      title: `Movie ${i + 1}`,
+      type: 'movie',
+      duration: oneHour,
+    }),
+    parentFillerLists: [],
+    parentCustomShows: [{ customShowId: moviesShowId, index: i }],
+    parentSmartCollections: [],
+  }));
+
+  const movieSlot = (): RandomSlot => ({
+    id: randomUUID(),
+    type: 'custom-show',
+    customShowId: moviesShowId,
+    order: 'shuffle',
+    direction: 'asc',
+    weight: 1,
+    cooldownMs: 0,
+    durationSpec: { type: 'dynamic', programCount: 1 },
+  });
+
+  test.each(['uniform', 'weighted'] as const)(
+    'same seed picks the same slots (%s)',
+    (randomDistribution) => {
+      const schedule: RandomSlotSchedule = {
+        type: 'random',
+        flexPreference: 'end',
+        maxDays: 1,
+        padMs: 1,
+        padStyle: 'slot',
+        randomDistribution,
+        lockWeights: false,
+        slots: [movieSlot(), movieSlot(), movieSlot()],
+      };
+
+      const result1 = new RandomSlotScheduler(schedule).generateSchedule(
+        movies,
+        [42],
+        0,
+        midnight,
+      );
+      const result2 = new RandomSlotScheduler(schedule).generateSchedule(
+        movies,
+        [42],
+        0,
+        midnight,
+      );
+
+      expect(result1.lineup).toEqual(result2.lineup);
+    },
+  );
+});
+
+describe('random slot padding in a zone with a quarter-hour offset', () => {
+  // Asia/Kathmandu is UTC+5:45, so a pad aligned to UTC lands 15 minutes off
+  // every local half hour.
+  const TZ = 'Asia/Kathmandu';
+  const oneMin = 60 * 1000;
+  const moviesShowId = randomUUID();
+
+  let originalTZ: string | undefined;
+  beforeAll(() => {
+    originalTZ = process.env['TZ'];
+    process.env['TZ'] = TZ;
+  });
+  afterAll(() => {
+    if (originalTZ !== undefined) {
+      process.env['TZ'] = originalTZ;
+    } else {
+      delete process.env['TZ'];
+    }
+  });
+
+  test.each(['slot', 'episode'] as const)(
+    'blocks start on the local half hour with a 30-minute pad (padStyle %s)',
+    (padStyle) => {
+      const programs: SlotSchedulerProgram[] = Array.from(
+        { length: 10 },
+        (_, i) => ({
+          ...createFakeProgramOrm({
+            uuid: `movie-${i + 1}`,
+            type: 'movie',
+            duration: 25 * oneMin,
+            originalAirDate: `2000-01-${String(i + 1).padStart(2, '0')}`,
+          }),
+          parentFillerLists: [],
+          parentCustomShows: [{ customShowId: moviesShowId, index: i }],
+          parentSmartCollections: [],
+        }),
+      );
+
+      const start = dayjs('2025-01-06');
+      const result = new RandomSlotScheduler({
+        type: 'random',
+        flexPreference: 'end',
+        maxDays: 0,
+        padMs: 30 * oneMin,
+        padStyle,
+        randomDistribution: 'none',
+        lockWeights: false,
+        slots: [
+          {
+            id: randomUUID(),
+            type: 'custom-show',
+            customShowId: moviesShowId,
+            order: 'next',
+            direction: 'asc',
+            weight: 1,
+            cooldownMs: 0,
+            durationSpec: { type: 'dynamic', programCount: 1 },
+          },
+        ],
+      }).generateSchedule(programs, [42], 0, start);
+
+      const starts: number[] = [];
+      let t = result.startTime;
+      for (const item of result.lineup) {
+        if (item.type === 'custom') starts.push(t);
+        t += item.duration;
+      }
+
+      expect(starts[0]).toBe(+start);
+      expect(starts.length).toBeGreaterThan(20);
+      expect(starts.filter((s) => dayjs(s).minute() % 30 !== 0)).toEqual([]);
+
+      // Each 25-minute movie fills exactly one half hour. A UTC-anchored
+      // end-of-block pad overshoots to local :45, and the next block slips to
+      // the following hour.
+      const gaps = starts.slice(1).map((s, i) => s - (starts[i] ?? NaN));
+      expect(gaps.filter((g) => g !== 30 * oneMin)).toEqual([]);
+    },
+  );
 });

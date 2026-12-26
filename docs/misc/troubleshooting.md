@@ -76,12 +76,14 @@ Details about the program and its streams as reported by the media source:
 
 ### Stream Selection
 
-Shows which stream selection profile was applied and the result of evaluating each rule:
+Shows how the audio and subtitle streams were chosen. Tunarr checks [stream selection profiles](../configure/stream-selection.md) in order — the program's playlist or filler list, then the channel, then the default profile, then the built-in profile — and stops at the first profile with a matching rule. Each profile it checked is listed with the level it came from:
 
-- Rules that **matched** are highlighted in green.
-- The first matched rule determines the selected audio and subtitle streams.
-- If no rule matched, the first audio stream is selected and subtitles are disabled.
-- The **Selected Audio** and **Selected Subtitle** chips show exactly which streams will be used during transcoding.
+- Rules that **matched** show a check mark. The rule that was **applied** is highlighted in green.
+- A profile marked **No rule matched, continuing** had no matching rule, so Tunarr moved on to the next one.
+- The **Passthrough** / **Transcode** chip in the header shows which playback path the trace modeled (HLS Direct v2 uses passthrough; other channel modes use transcode).
+- The **Selected Audio** and **Selected Subtitle** chips show which streams will be used on that playback path. If no subtitle was selected (or it cannot be used on that path), the reason is shown instead.
+
+The troubleshooter finds the program in the selected channel's lineup to decide whether it plays from a filler list or playlist.
 
 ### Transcode Config
 
@@ -104,6 +106,21 @@ Shows whether the short test transcode succeeded or failed:
 ### FFmpeg Log
 
 The full FFmpeg report log from the test transcode. This contains detailed information about codec initialization, filter graph construction, encoding performance, and any warnings or errors FFmpeg encountered.
+
+### Channels on the ErsatzTV next backend
+
+When the [ErsatzTV next backend](../configure/ffmpeg/ersatztv-next.md) is enabled and the selected channel uses it, the test transcode runs through the `ersatztv-channel` worker rather than Tunarr's own pipeline, so the report describes what actually plays.
+
+Two sections read differently:
+
+- **Pipeline** holds the FFmpeg command the worker resolved, not one Tunarr built.
+- **FFmpeg Log** comes from the dossier the worker leaves behind.
+
+**Stream Selection** shows the same trace as on Tunarr's pipeline. On a channel with subtitles turned off, it shows no subtitle, because the worker is not sent one.
+
+Settings the backend refuses or drops are listed under Errors, so a channel that streams differently than its transcode config reads says why.
+
+A **Download Backend Diagnostics** button appears beside **Run Troubleshooter** when the selected channel has bundles to give. The worker writes one every time it cannot play an item, and the button hands back the five most recent as a zip. Attach it to a bug report; it carries the FFmpeg report, the resolved pipeline, the playout item, the probe output and the channel config for each failure. Plex, Jellyfin and Emby tokens are removed before the files are zipped.
 
 ## Producing a Troubleshoot Report for Bug Reports
 
@@ -135,7 +152,7 @@ The downloaded JSON file contains:
 {
   "systemInfo": { "tunarrVersion": "...", "ffmpegVersion": "...", ... },
   "mediaInfo": { "title": "...", "videoStreams": [...], "audioStreams": [...], ... },
-  "streamSelection": { "profileName": "...", "rules": [...], ... },
+  "streamSelection": { "levels": [{ "level": "channel", "profileName": "...", "rules": [...] }], ... },
   "transcodeConfig": { "name": "...", "videoFormat": "...", ... },
   "channelConfig": { ... },
   "pipeline": { "ffmpegArgs": [...], "ffmpegArgsString": "...", ... },

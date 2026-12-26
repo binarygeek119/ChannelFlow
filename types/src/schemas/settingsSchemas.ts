@@ -1,6 +1,6 @@
 import z from 'zod/v4';
 import { type TupleToUnion } from '../util.js';
-import { ScheduleSchema } from './utilSchemas.js';
+import { CronScheduleSchema, ScheduleSchema } from './utilSchemas.js';
 
 export const XmlTvSettingsSchema = z.object({
   programmingHours: z.number().default(12),
@@ -22,11 +22,26 @@ export const SupportedHardwareAccels = [
   'vaapi',
   'qsv',
   'videotoolbox',
+  'amf',
+  'rkmpp',
+  'vulkan',
 ] as const;
 
 export type SupportedHardwareAccels = TupleToUnion<
   typeof SupportedHardwareAccels
 >;
+
+export const EtvNextOnlyHardwareAccels = ['amf', 'rkmpp', 'vulkan'] as const;
+
+export type EtvNextOnlyHardwareAccel = TupleToUnion<
+  typeof EtvNextOnlyHardwareAccels
+>;
+
+export function isEtvNextOnlyHardwareAccel(
+  accel: string,
+): accel is EtvNextOnlyHardwareAccel {
+  return (EtvNextOnlyHardwareAccels as readonly string[]).includes(accel);
+}
 
 export const DefaultHardwareAccel = 'none';
 
@@ -80,20 +95,14 @@ export const LanguagePreferenceSchema = z.object({
   displayName: z.string(),
 });
 
-export const LanguagePreferencesSchema = z.object({
-  preferences: z.array(LanguagePreferenceSchema).min(1),
-});
-
 export const FfmpegSettingsSchema = z.object({
   configVersion: z.number().default(5),
   ffmpegExecutablePath: z.string().default('/usr/bin/ffmpeg'),
   ffprobeExecutablePath: z.string().default('/usr/bin/ffprobe'),
   enableLogging: z.boolean().default(false),
   enableFileLogging: z.boolean().default(false),
+  fileLogRetentionCount: z.number().int().min(1).default(50),
   logLevel: z.enum(FfmpegLogLevels).optional().default('warning'),
-  languagePreferences: LanguagePreferencesSchema.default({
-    preferences: [{ iso6391: 'en', iso6392: 'eng', displayName: 'English' }],
-  }),
   transcodeDirectory: z.string().default('').optional(),
   scalingAlgorithm: z
     .enum(['bicubic', 'fast_bilinear', 'lanczos', 'spline'])
@@ -198,20 +207,42 @@ export const MediaSourceSettingsSchema = z.discriminatedUnion('type', [
   LocalMediaSourceSchema,
 ]);
 
-export const PlexStreamSettingsSchema = z.object({
-  streamPath: z.enum(['network', 'direct']).default('network'),
-  updatePlayStatus: z.boolean().default(false),
-  pathReplace: z.string().default(''),
-  pathReplaceWith: z.string().default(''),
-});
-
 export const HdhrSettingsSchema = z.object({
   autoDiscoveryEnabled: z.boolean().default(true),
   tunerCount: z.number().default(2),
 });
 
+// Hours that divide 24, so gaps between scans stay even across midnight.
+export const LibraryScanIntervalHours = [1, 2, 3, 4, 6, 8, 12] as const;
+
+export const LibraryScanScheduleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('off') }),
+  z.object({
+    type: z.literal('interval'),
+    hours: z.literal(LibraryScanIntervalHours),
+    minute: z.int().min(0).max(59),
+
+    // Hour of one scan. The others repeat every `hours` from it. Absent means midnight.
+    startHour: z.int().min(0).max(23).optional(),
+  }),
+  z.object({
+    type: z.literal('days'),
+    // 0 is Sunday, matching cron.
+    daysOfWeek: z.array(z.int().min(0).max(6)).min(1),
+    hour: z.int().min(0).max(23),
+    minute: z.int().min(0).max(59),
+  }),
+  CronScheduleSchema,
+]);
+
+export type LibraryScanSchedule = z.infer<typeof LibraryScanScheduleSchema>;
+
 export const GlobalMediaSourceSettingsSchema = z.object({
-  rescanIntervalHours: z.number().nonnegative().default(6),
+  scanSchedule: LibraryScanScheduleSchema.default({
+    type: 'interval',
+    hours: 6,
+    minute: 30,
+  }),
 });
 
 export type GlobalMediaSourceSettings = z.infer<
@@ -224,7 +255,7 @@ export const FileBackupOutputSchema = z.object({
   archiveFormat: z.union([z.literal('zip'), z.literal('tar')]).default('tar'),
   gzip: z.boolean().optional(), // Only valid if archive format is tar
   tempDir: z.string().optional(), // Defaults to OS-specific temp dir, can be relative path
-  maxBackups: z.number().positive().default(3),
+  maxBackups: z.number().nonnegative().default(3),
 });
 
 export type FileBackupOutput = z.infer<typeof FileBackupOutputSchema>;

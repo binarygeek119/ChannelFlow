@@ -10,7 +10,9 @@ import type {
   SearchFilterOperatorNode,
   SearchFilterValueNode,
   StringOperators,
+  StringSearchField,
 } from '@tunarr/types/schemas';
+import type { TokenType } from 'chevrotain';
 import { createToken, EmbeddedActionsParser, Lexer } from 'chevrotain';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
@@ -64,6 +66,8 @@ const FactedStringFields = [
   'video_dynamic_range',
   'media_source_name',
   'library_name',
+  'country',
+  'collection',
 ] as const;
 
 const StringFields = [
@@ -72,6 +76,9 @@ const StringFields = [
   'library_id',
   'title',
   'show_title',
+  'season_title',
+  'summary',
+  'tagline',
 ] as const;
 
 const StringField = createToken({
@@ -99,6 +106,8 @@ const NumericFields = [
   'release_year',
   'year',
   'season',
+  'audience_rating',
+  'critic_rating',
 ] as const;
 
 const NumericField = createToken({
@@ -400,6 +409,7 @@ export const virtualFieldToIndexField: Record<string, string> = {
   // TODO: Make grouping-tyhpe specific subdocs
   show_genre: 'grandparent.genres',
   show_title: 'grandparent.title',
+  season_title: 'parent.title',
   show_tags: 'grandparent.tags',
   show_studio: 'grandparent.studio',
   grandparent_genre: 'grandparent.genres',
@@ -414,6 +424,10 @@ export const virtualFieldToIndexField: Record<string, string> = {
   media_source_id: 'mediaSourceId',
   library_id: 'libraryId',
   season: 'seasonIndex',
+  country: 'countries.name',
+  collection: 'collections.name',
+  audience_rating: 'audienceRating',
+  critic_rating: 'criticRating',
 };
 
 export const indexFieldToVirtualField = invert(virtualFieldToIndexField, true);
@@ -457,6 +471,27 @@ const dateFieldDenormalizersByField = {
   release_date: (ms) => dayjs(ms).format('YYYY-MM-DD'),
 } satisfies Record<string, Converter<number, string>>;
 
+const stringOperatorTokens = new Set<TokenType>([
+  EqOperator,
+  NeqOperator,
+  LessThanOrEqualOperator,
+  LessThanOperator,
+  NotContainsOperator,
+  ContainsOperator,
+  NotOperator,
+  InOperator,
+]);
+
+const numericOperatorTokens = new Set<TokenType>([
+  EqOperator,
+  NeqOperator,
+  LessThanOrEqualOperator,
+  LessThanOperator,
+  GreaterThanOrEqualOperator,
+  GreaterThanOperator,
+  BetweenOperator,
+]);
+
 export class SearchParser extends EmbeddedActionsParser {
   constructor() {
     super(allTokens, { recoveryEnabled: false });
@@ -484,25 +519,53 @@ export class SearchParser extends EmbeddedActionsParser {
         },
       },
       {
-        // Attempt to consume an unquoted string. Consumes both "integers" and "identifiers"
-        // and joins them with empty string to complete a singular string. This handles things
-        // like dates, e.g. 2025-03-02
+        // Attempt to consume an unquoted string. Consumes "integers", "identifiers",
+        // and string/numeric field tokens (when not starting a new `field <op>` clause)
+        // and joins them with empty string to complete a singular string. This handles
+        // things like dates (e.g. 2025-03-02) and unquoted values that match a field name
+        // (e.g. `title ~ summary`, `title ~ audience_rating`).
         ALT: () => {
-          this.MANY2(() => {
-            this.OR3([
-              {
-                ALT: () =>
-                  valueParts.push(
-                    this.CONSUME4(Identifier, { LABEL: 'query' }).image,
-                  ),
-              },
-              {
-                ALT: () =>
-                  valueParts.push(
-                    this.CONSUME4(Integer, { LABEL: 'query' }).image,
-                  ),
-              },
-            ]);
+          this.AT_LEAST_ONE2({
+            GATE: () => {
+              const next = this.LA(1);
+              if (next.tokenType === StringField) {
+                return !stringOperatorTokens.has(this.LA(2).tokenType);
+              }
+              if (next.tokenType === NumericField) {
+                return !numericOperatorTokens.has(this.LA(2).tokenType);
+              }
+              return (
+                next.tokenType === Identifier || next.tokenType === Integer
+              );
+            },
+            DEF: () => {
+              this.OR3([
+                {
+                  ALT: () =>
+                    valueParts.push(
+                      this.CONSUME4(Identifier, { LABEL: 'query' }).image,
+                    ),
+                },
+                {
+                  ALT: () =>
+                    valueParts.push(
+                      this.CONSUME4(Integer, { LABEL: 'query' }).image,
+                    ),
+                },
+                {
+                  ALT: () =>
+                    valueParts.push(
+                      this.CONSUME4(StringField, { LABEL: 'query' }).image,
+                    ),
+                },
+                {
+                  ALT: () =>
+                    valueParts.push(
+                      this.CONSUME4(NumericField, { LABEL: 'query' }).image,
+                    ),
+                },
+              ]);
+            },
           });
 
           return valueParts.join('');
@@ -1469,6 +1532,39 @@ export function searchFilterToString(input: SearchFilter): string {
   }
 }
 
+const PRETTY_INDENT = '  ';
+
+// Multi-line form of searchFilterToString for display. It adds parentheses
+// in the same places, so both forms parse to the same filter.
+export function searchFilterToPrettyString(
+  input: SearchFilter,
+  indent: string = '',
+): string {
+  switch (input.type) {
+    case 'op': {
+      if (input.children.length === 0) {
+        return '';
+      }
+      if (input.children.length === 1) {
+        return searchFilterToPrettyString(input.children[0], indent);
+      }
+      const op = input.op.toUpperCase();
+      if (input.grouped) {
+        const inner = indent + PRETTY_INDENT;
+        const body = input.children
+          .map((child) => searchFilterToPrettyString(child, inner))
+          .join(`\n${inner}${op} `);
+        return `(\n${inner}${body}\n${indent})`;
+      }
+      return input.children
+        .map((child) => searchFilterToPrettyString(child, indent))
+        .join(`\n${indent}${op} `);
+    }
+    case 'value':
+      return searchFilterToString(input);
+  }
+}
+
 export function searchItemTypeFromContentType(
   mediaType: MediaSourceContentType,
 ): ProgramLike['type'] {
@@ -1525,6 +1621,29 @@ export function makeLibraryIdFilter(libraryId: string): SearchFilterValueNode {
       op: '=',
       type: 'string',
       value: [libraryId],
+    },
+  };
+}
+
+// The query syntax has no escapes, so a quoted value cannot hold `"`, `\` or `{`.
+// Those characters and `}` become spaces so the filter always serializes to a
+// valid query and the words around them stay apart.
+export function makeTitleContainsFilter(term: string): SearchFilterValueNode & {
+  fieldSpec: StringSearchField;
+} {
+  return {
+    type: 'value',
+    fieldSpec: {
+      key: 'title',
+      name: 'title',
+      op: 'contains',
+      type: 'string',
+      value: [
+        term
+          .replace(/["\\{}]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      ],
     },
   };
 }

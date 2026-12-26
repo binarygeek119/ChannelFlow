@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import ContentCopy from '@mui/icons-material/ContentCopy';
@@ -15,6 +16,7 @@ import {
   Chip,
   CircularProgress,
   FormControl,
+  FormHelperText,
   IconButton,
   InputLabel,
   MenuItem,
@@ -32,20 +34,26 @@ import {
   Typography,
 } from '@mui/material';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { createTypeSearchField } from '@tunarr/shared/util';
 import type { ProgramOrFolder, TerminalProgram } from '@tunarr/types';
-import { getGrandparentItem, isTerminalItemType } from '@tunarr/types';
-import type { SearchFilter, SearchRequest } from '@tunarr/types/schemas';
+import { isTerminalItemType } from '@tunarr/types';
+import type {
+  SearchRequest,
+  StreamSelectionLevel,
+} from '@tunarr/types/schemas';
 import Hls from 'hls.js';
 import { useSnackbar } from 'notistack';
 import { useCallback, useRef, useState } from 'react';
-import { match, P } from 'ts-pattern';
 import { ProgramSearchAutocomplete } from '../../components/ProgramSearchAutocomplete.tsx';
 import {
+  getApiEtvChannelsByIdDiagnosticsOptions,
   getApiTranscodeConfigsOptions,
   getChannelsOptions,
 } from '../../generated/@tanstack/react-query.gen.ts';
 import { postApiTroubleshoot } from '../../generated/index.ts';
+import {
+  formatTerminalProgramTitle,
+  terminalTypeFilter,
+} from '../../helpers/programSearch.ts';
 import { resolutionToString } from '../../helpers/util.ts';
 import { useCopyToClipboard } from '../../hooks/useCopyToClipboard.ts';
 import { useHls } from '../../hooks/useHls.ts';
@@ -58,29 +66,6 @@ function formatDuration(ms: number): string {
   const m = Math.floor((seconds % 3600) / 60);
   const s = seconds % 60;
   return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-}
-
-function formatOptionTitle(program: TerminalProgram): string {
-  return match(program)
-    .with(
-      { type: P.union('movie', 'other_video', 'music_video') },
-      (video) => video.title,
-    )
-    .with({ type: 'episode' }, (ep) => {
-      const show = getGrandparentItem(ep);
-      if (!show) return ep.title;
-      const season =
-        ep.season?.index !== undefined
-          ? ep.season?.index?.toString().padStart(2, '0')
-          : null;
-      return `${ep.title} - ${show.title} (${show.year}) S${season}E${ep.episodeNumber.toString().padStart(2, '0')}`;
-    })
-    .with({ type: 'track' }, (track) => {
-      const artist = getGrandparentItem(track);
-      if (!artist) return track.title;
-      return `${track.title} - ${artist.title}`;
-    })
-    .exhaustive();
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -143,28 +128,39 @@ function CodeBlock({ text }: { text: string }) {
 
 type Props = {
   initialProgram: Nullable<TerminalProgram>;
+  initialChannelId?: string;
 };
 
-const terminalTypeFilter: SearchFilter = {
-  op: 'or',
-  type: 'op',
-  children: [
-    createTypeSearchField('movie'),
-    createTypeSearchField('music_video'),
-    createTypeSearchField('other_video'),
-    createTypeSearchField('episode'),
-    createTypeSearchField('track'),
-  ],
-};
+function streamSelectionLevelName(level: StreamSelectionLevel): string {
+  switch (level) {
+    case 'program':
+      return t`Program`;
+    case 'custom_show':
+      return t`Playlist`;
+    case 'filler':
+      return t`Filler list`;
+    case 'channel':
+      return t`Channel`;
+    case 'default':
+      return t`Default`;
+    case 'built_in':
+      return t`Built-in`;
+  }
+}
 
-export const TroubleshootPage = ({ initialProgram }: Props) => {
+export const TroubleshootPage = ({
+  initialProgram,
+  initialChannelId,
+}: Props) => {
   const { t } = useLingui();
   const { backendUri } = useSettings();
 
   // Form state
   const [selectedProgram, setSelectedProgram] =
     useState<TerminalProgram | null>(initialProgram);
-  const [selectedChannelId, setSelectedChannelId] = useState<string>('');
+  const [selectedChannelId, setSelectedChannelId] = useState<string>(
+    initialChannelId ?? '',
+  );
   const [transcodeConfigOverride, setTranscodeConfigOverride] =
     useState<string>('');
   const [testDuration, setTestDuration] = useState(30);
@@ -180,6 +176,16 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
   // Data queries
   const { data: channels } = useQuery(getChannelsOptions());
   const { data: transcodeConfigs } = useQuery(getApiTranscodeConfigsOptions());
+
+  // The ErsatzTV next worker leaves a bundle per failed item. It is empty for
+  // a channel on Tunarr's own pipeline, which is how the button stays hidden.
+  const { data: diagnostics } = useQuery({
+    ...getApiEtvChannelsByIdDiagnosticsOptions({
+      path: { id: selectedChannelId },
+    }),
+    enabled: selectedChannelId !== '',
+  });
+  const dossierCount = diagnostics?.dossiers.length ?? 0;
 
   // Troubleshoot mutation
   const troubleshootMutation = useMutation({
@@ -238,6 +244,13 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
     });
   };
 
+  const handleDownloadDiagnostics = () => {
+    window.open(
+      `${backendUri}/api/etv/channels/${selectedChannelId}/diagnostics.zip`,
+      '_blank',
+    );
+  };
+
   const handleDownload = () => {
     if (!result) return;
     const blob = new Blob([JSON.stringify(result, null, 2)], {
@@ -283,7 +296,7 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
           onChange={setSelectedProgram}
           onQueryChange={(q) => setSearchQuery({ ...searchQuery, query: q })}
           label={t`Search for a program`}
-          renderOptionTitle={formatOptionTitle}
+          renderOptionTitle={formatTerminalProgramTitle}
         />
 
         <FormControl fullWidth>
@@ -358,6 +371,24 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
             )}
           </Button>
         </Box>
+
+        {dossierCount > 0 && (
+          <Box>
+            <Button
+              variant="outlined"
+              startIcon={<Download />}
+              onClick={handleDownloadDiagnostics}
+            >
+              <Trans>Download Backend Diagnostics ({dossierCount})</Trans>
+            </Button>
+            <FormHelperText>
+              <Trans>
+                What the ErsatzTV next worker recorded the last few times this
+                channel failed to play an item. Attach it to a bug report.
+              </Trans>
+            </FormHelperText>
+          </Box>
+        )}
       </Stack>
 
       {troubleshootMutation.isError && (
@@ -721,82 +752,115 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
             {result.streamSelection && (
               <Accordion defaultExpanded>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Typography variant="subtitle1">
-                    <Trans>Stream Selection</Trans>
-                  </Typography>
+                  <Stack direction="row" alignItems="center" spacing={1}>
+                    <Typography variant="subtitle1">
+                      <Trans>Stream Selection</Trans>
+                    </Typography>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={
+                        result.streamSelection.pipelinePath === 'passthrough'
+                          ? t`Passthrough`
+                          : t`Transcode`
+                      }
+                    />
+                  </Stack>
                 </AccordionSummary>
                 <AccordionDetails>
                   <Stack spacing={2}>
-                    <Box>
-                      <Typography variant="body2" color="text.secondary">
-                        <Trans>Profile</Trans>:{' '}
-                        <strong>
-                          {result.streamSelection.profileName ?? 'Legacy'}
-                        </strong>
-                      </Typography>
-                    </Box>
-
-                    {/* Rules Table */}
-                    <TableContainer component={Paper} variant="outlined">
-                      <Table size="small">
-                        <TableHead>
-                          <TableRow>
-                            <TableCell>
-                              <Trans>Match</Trans>
-                            </TableCell>
-                            <TableCell>
-                              <Trans>Label</Trans>
-                            </TableCell>
-                            <TableCell>
-                              <Trans>Condition</Trans>
-                            </TableCell>
-                            <TableCell>
-                              <Trans>Audio Action</Trans>
-                            </TableCell>
-                            <TableCell>
-                              <Trans>Subtitle Action</Trans>
-                            </TableCell>
-                          </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          {result.streamSelection.rules.map((rule, i) => (
-                            <TableRow
-                              key={i}
-                              sx={
-                                rule.matched
-                                  ? {
-                                      bgcolor: 'success.main',
-                                      '& td': { color: 'success.contrastText' },
-                                    }
-                                  : undefined
-                              }
-                            >
-                              <TableCell>
-                                {rule.matched ? (
-                                  <CheckCircleOutline
-                                    fontSize="small"
-                                    color={rule.matched ? 'inherit' : 'success'}
-                                  />
-                                ) : (
-                                  <ErrorOutline
-                                    fontSize="small"
-                                    color="disabled"
-                                  />
-                                )}
-                              </TableCell>
-                              <TableCell>{rule.label ?? '-'}</TableCell>
-                              <TableCell>
-                                <code>{rule.condition}</code>
-                              </TableCell>
-                              <TableCell>{rule.audioAction ?? '-'}</TableCell>
-                              <TableCell>
-                                {rule.subtitleAction ?? '-'}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </TableContainer>
+                    {result.streamSelection.levels.map((level) => (
+                      <Box key={`${level.level}-${level.profileId}`}>
+                        <Stack
+                          direction="row"
+                          alignItems="center"
+                          spacing={1}
+                          sx={{ mb: 1 }}
+                          flexWrap="wrap"
+                          useFlexGap
+                        >
+                          <Typography variant="subtitle2">
+                            {streamSelectionLevelName(level.level)}:{' '}
+                            <strong>{level.profileName}</strong>
+                          </Typography>
+                          <Chip
+                            size="small"
+                            color={level.matched ? 'success' : 'default'}
+                            label={
+                              level.matched
+                                ? t`Matched`
+                                : t`No rule matched, continuing`
+                            }
+                          />
+                        </Stack>
+                        <TableContainer component={Paper} variant="outlined">
+                          <Table size="small">
+                            <TableHead>
+                              <TableRow>
+                                <TableCell>
+                                  <Trans>Match</Trans>
+                                </TableCell>
+                                <TableCell>
+                                  <Trans>Label</Trans>
+                                </TableCell>
+                                <TableCell>
+                                  <Trans>Condition</Trans>
+                                </TableCell>
+                                <TableCell>
+                                  <Trans>Audio Action</Trans>
+                                </TableCell>
+                                <TableCell>
+                                  <Trans>Subtitle Action</Trans>
+                                </TableCell>
+                              </TableRow>
+                            </TableHead>
+                            <TableBody>
+                              {level.rules.map((rule, i) => (
+                                <TableRow
+                                  key={i}
+                                  sx={
+                                    rule.applied
+                                      ? {
+                                          bgcolor: 'success.main',
+                                          '& td': {
+                                            color: 'success.contrastText',
+                                          },
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  <TableCell>
+                                    {rule.matched ? (
+                                      <CheckCircleOutline
+                                        fontSize="small"
+                                        color={
+                                          rule.applied ? 'inherit' : 'success'
+                                        }
+                                      />
+                                    ) : (
+                                      <ErrorOutline
+                                        fontSize="small"
+                                        color="disabled"
+                                      />
+                                    )}
+                                  </TableCell>
+                                  <TableCell>{rule.label ?? '-'}</TableCell>
+                                  <TableCell>
+                                    <code>{rule.condition}</code>
+                                  </TableCell>
+                                  <TableCell>
+                                    {rule.audioAction ?? '-'}
+                                  </TableCell>
+                                  <TableCell>
+                                    {rule.subtitleAction ?? '-'}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </TableContainer>
+                      </Box>
+                    ))}
 
                     {/* Selected Streams */}
                     <Box>
@@ -952,14 +1016,14 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
                     <Trans>Test Transcode</Trans>
                     {result.testTranscode.success ? (
                       <Chip
-                        label="Success"
+                        label={t`Success`}
                         color="success"
                         size="small"
                         sx={{ ml: 1 }}
                       />
                     ) : (
                       <Chip
-                        label={`Failed (${result.testTranscode.exitCode})`}
+                        label={t`Failed (${result.testTranscode.exitCode})`}
                         color="error"
                         size="small"
                         sx={{ ml: 1 }}
@@ -971,7 +1035,7 @@ export const TroubleshootPage = ({ initialProgram }: Props) => {
                   {result.testTranscode.stderrOutput && (
                     <Box>
                       <Typography variant="subtitle2" gutterBottom>
-                        FFmpeg stderr
+                        <Trans>FFmpeg stderr</Trans>
                       </Typography>
                       <CodeBlock text={result.testTranscode.stderrOutput} />
                     </Box>

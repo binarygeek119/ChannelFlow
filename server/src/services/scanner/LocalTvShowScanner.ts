@@ -1,4 +1,4 @@
-import type { TvEpisodeNfo, TvShowNfo } from '@/nfo/NfoSchemas.js';
+import type { TvEpisodeNfo } from '@/nfo/NfoSchemas.js';
 import { isNonEmptyString, seq } from '@tunarr/shared/util';
 import type {
   EpisodeMetadata,
@@ -9,20 +9,10 @@ import type {
 } from '@tunarr/types';
 import { isValidSingleExternalIdType } from '@tunarr/types/schemas';
 import { inject, injectable, LazyServiceIdentifier } from 'inversify';
-import {
-  chunk,
-  compact,
-  entries,
-  groupBy,
-  isNil,
-  isNull,
-  isUndefined,
-  range,
-} from 'lodash-es';
+import { chunk, compact, isNil, isNull, isUndefined, range } from 'lodash-es';
 import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path, { basename, dirname, extname } from 'node:path';
-import { match } from 'ts-pattern';
 import { v4 } from 'uuid';
 import { ProgramGroupingMinter } from '../../db/converters/ProgramGroupingMinter.ts';
 import { ProgramDaoMinter } from '../../db/converters/ProgramMinter.ts';
@@ -54,8 +44,10 @@ import { MediaScannerService } from '../MediaScannerService.ts';
 import {
   extractSeasonAndEpisodeNumber,
   extractSeasonNumberFromFolder,
+  groupEpisodeFilesBySeason,
   mapNfoActors,
   mapNfoToNamedEntity,
+  tvShowNfoToShowMetadata,
 } from '../local/localMetadataUtil.ts';
 import { LocalSubtitlesService } from '../local/LocalSubtitlesService.ts';
 import type { FolderAndContents } from '../LocalFolderCanonicalizer.ts';
@@ -192,12 +184,24 @@ export class LocalTvShowScanner extends FileSystemScanner {
         missingEpisodes.map((movie) => movie.uuid),
         'missing',
       );
-      await this.searchService.updatePrograms(
-        missingEpisodes.map((movie) => ({
-          id: movie.uuid,
-          state: 'missing',
-        })),
+
+      // Seasons and shows follow their episodes into and out of the trash.
+      const groupings = await this.programDB.syncGroupingStatesForLibrary(
+        context.library.uuid,
+        ['season', 'show'],
       );
+
+      await this.searchService.updatePrograms([
+        ...missingEpisodes.map((movie) => ({
+          id: movie.uuid,
+          state: 'missing' as const,
+        })),
+        ...groupings.missingIds.map((id) => ({
+          id,
+          state: 'missing' as const,
+        })),
+        ...groupings.restoredIds.map((id) => ({ id, state: 'ok' as const })),
+      ]);
     });
 
     return Result.all([scanResult, markMissingResult]).map(() => void 0);
@@ -440,27 +444,15 @@ export class LocalTvShowScanner extends FileSystemScanner {
     allFiles: Dirent[],
     folderId: string,
   ) {
-    const validFiles = seq.collect(allFiles, (dirent) => {
-      if (!KnownVideoFileExtensions.has(extname(dirent.name))) {
-        return;
-      }
+    const videoFiles = allFiles.filter(
+      (dirent) =>
+        KnownVideoFileExtensions.has(extname(dirent.name)) &&
+        !dirent.name.startsWith('._'),
+    );
 
-      if (dirent.name.startsWith('._')) {
-        return;
-      }
-
-      const seasonAndEpisode = extractSeasonAndEpisodeNumber(dirent.name);
-      if (!seasonAndEpisode) {
-        return;
-      }
-
-      return [dirent, seasonAndEpisode] as const;
-    });
-
-    const groupedBySeason = groupBy(validFiles, ([_, { season }]) => season);
-
-    for (const [seasonNumString, episodeFiles] of entries(groupedBySeason)) {
-      const seasonNumber = parseInt(seasonNumString);
+    for (const [seasonNumber, episodeFiles] of groupEpisodeFilesBySeason(
+      videoFiles,
+    )) {
       this.logger.debug(
         'Scanning pseudo-season (flat directory) %d',
         seasonNumber,
@@ -727,7 +719,7 @@ export class LocalTvShowScanner extends FileSystemScanner {
       );
     }
 
-    const show = this.tvShowNfoToShow(metadata.get().tvshow);
+    const show = tvShowNfoToShowMetadata(metadata.get().tvshow);
 
     if (!show) {
       return Result.failure(
@@ -736,34 +728,6 @@ export class LocalTvShowScanner extends FileSystemScanner {
     }
 
     return Result.success(show);
-  }
-
-  private tvShowNfoToShow(tvShowNfo: TvShowNfo): ShowMetadata {
-    const releaseDate = parseReleaseDate(tvShowNfo.premiered);
-    return {
-      uuid: v4(),
-      summary: null,
-      plot: tvShowNfo.plot ?? null,
-      tagline: tvShowNfo.tagline ?? null,
-      sourceType: 'local',
-      identifiers: [],
-      title: tvShowNfo.title ?? '',
-      sortTitle: titleToSortTitle(tvShowNfo.title),
-      tags: [],
-      type: 'show',
-      genres: tvShowNfo.genre ? tvShowNfo.genre.map((name) => ({ name })) : [],
-      actors: mapNfoActors(tvShowNfo.actor),
-      studios: tvShowNfo.studio
-        ? tvShowNfo.studio.map((name) => ({ name }))
-        : [],
-      rating: tvShowNfo.mpaa ?? null,
-      releaseDate: releaseDate ? +releaseDate : null,
-      releaseDateString: releaseDate?.format() ?? null,
-      year: releaseDate?.year() ?? null,
-      childCount: undefined,
-      grandchildCount: undefined,
-      artwork: [], // Added later
-    };
   }
 
   private async loadEpisodeMetadata(
@@ -874,12 +838,26 @@ export class LocalTvShowScanner extends FileSystemScanner {
     artworkType: ArtworkType,
     force: boolean = false,
   ) {
-    const artworkFileNames = match(artworkType)
-      .with('poster', () => ['poster', 'folder'])
-      .with('fanart', () => ['fanart'])
-      .with('thumbnail', () => ['thumb'])
-      .with('banner', () => ['banner'])
-      .otherwise(() => []);
+    let artworkFileNames: string[];
+    switch (artworkType) {
+      case 'poster':
+        artworkFileNames = ['poster', 'folder'];
+        break;
+      case 'fanart':
+        artworkFileNames = ['fanart'];
+        break;
+      case 'thumbnail':
+        artworkFileNames = ['thumb'];
+        break;
+      case 'banner':
+        artworkFileNames = ['banner'];
+        break;
+      case 'logo':
+      case 'watermark':
+      case 'landscape':
+        artworkFileNames = [];
+        break;
+    }
 
     if (artworkFileNames.length === 0) {
       this.logger.warn(
@@ -928,9 +906,20 @@ export class LocalTvShowScanner extends FileSystemScanner {
     artworkType: ArtworkType,
     force: boolean = false,
   ) {
-    const artworkFileNames = match(artworkType)
-      .with('poster', () => ['poster'])
-      .otherwise(() => []);
+    let artworkFileNames: string[];
+    switch (artworkType) {
+      case 'poster':
+        artworkFileNames = ['poster'];
+        break;
+      case 'thumbnail':
+      case 'logo':
+      case 'fanart':
+      case 'watermark':
+      case 'banner':
+      case 'landscape':
+        artworkFileNames = [];
+        break;
+    }
     if (artworkFileNames.length === 0) {
       this.logger.warn(
         'Tried to scan unsupported artwork type for show: %s',
@@ -988,9 +977,20 @@ export class LocalTvShowScanner extends FileSystemScanner {
     artworkType: ArtworkType,
     force: boolean = false,
   ) {
-    const artworkFileNames = match(artworkType)
-      .with('thumbnail', () => ['thumb'])
-      .otherwise(() => []);
+    let artworkFileNames: string[];
+    switch (artworkType) {
+      case 'thumbnail':
+        artworkFileNames = ['thumb'];
+        break;
+      case 'poster':
+      case 'logo':
+      case 'fanart':
+      case 'watermark':
+      case 'banner':
+      case 'landscape':
+        artworkFileNames = [];
+        break;
+    }
     if (artworkFileNames.length === 0) {
       this.logger.warn(
         'Tried to scan unsupported artwork type for show: %s',

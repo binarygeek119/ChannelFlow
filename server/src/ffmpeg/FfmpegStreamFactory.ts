@@ -17,35 +17,40 @@ import type {
 } from '@/stream/types.js';
 import { FileStreamSource, HttpStreamSource } from '@/stream/types.js';
 import type { Maybe, Nullable } from '@/types/util.js';
-import { isDefined, isLinux, isNonEmptyString } from '@/util/index.js';
+import {
+  isDefined,
+  isHttpUrl,
+  isLinux,
+  isNonEmptyString,
+  loopableInputLocation,
+} from '@/util/index.js';
 import type { Logger } from '@/util/logging/LoggerFactory.js';
 import { makeLocalUrl } from '@/util/serverUtil.js';
-import type {
-  ChannelStreamMode,
-  LoudnormConfig,
-  Watermark,
-} from '@tunarr/types';
+import type { ChannelStreamMode, Watermark } from '@tunarr/types';
 import { ChannelStreamModes } from '@tunarr/types';
 import dayjs from 'dayjs';
 import type { Duration } from 'dayjs/plugin/duration.js';
 import { injectable } from 'inversify';
-import { isUndefined } from 'lodash-es';
+import { find, isUndefined } from 'lodash-es';
 import type { DeepReadonly } from 'ts-essentials';
 import { match, P } from 'ts-pattern';
 import type { ContentBackedStreamLineupItem } from '../db/derived_types/StreamLineup.ts';
-import type { IChannelDB } from '../db/interfaces/IChannelDB.ts';
+import { ChannelAssetResolver } from '../services/ChannelAssetResolver.ts';
 import { FeatureFlagService } from '../services/FeatureFlagService.ts';
 import { isImageBasedSubtitle } from '../stream/util.ts';
 import { KEYS } from '../types/inject.ts';
+import type { FfprobeAudioStream } from '../types/ffmpeg.ts';
+import { Result } from '../types/result.ts';
 import { assisted, injected } from '../util/assistedInject.ts';
 import { InjectLogger } from '../util/inject.ts';
 import { loggingDef } from '../util/logging/loggingDef.ts';
+import type { AudioLevels } from './AudioLevels.ts';
+import { resolveAudioLevels } from './AudioLevels.ts';
 import type { FfmpegPlaybackParams } from './FfmpegPlaybackParamsCalculator.ts';
 import { FfmpegPlaybackParamsCalculator } from './FfmpegPlaybackParamsCalculator.ts';
 import { FfmpegProcess } from './FfmpegProcess.ts';
 import { FfmpegTranscodeSession } from './FfmpegTrancodeSession.ts';
 import { StreamSelector } from './StreamSelector.ts';
-import { SubtitleStreamPicker } from './SubtitleStreamPicker.ts';
 import {
   AudioStream,
   EmbeddedSubtitleStream,
@@ -96,10 +101,28 @@ import { FrameSize } from './builder/types.ts';
 import type {
   ConcatOptions,
   PlaceholderSessionOpts,
+  StreamEncoding,
   StreamSessionCreateArgs,
   TranscodeSessionResult,
 } from './types.ts';
+import { ConcatStreamModeRemuxes } from './types.ts';
 import { FfmpegInfo } from './ffmpegInfo.ts';
+
+const SoundtrackProbeTimeoutMs = 10_000;
+
+/**
+ * Passthrough mode copies all video/audio streams without re-encoding and
+ * processes subtitles as WebVTT sidecar with `{ preferTextBased: true }`.
+ */
+export function isPassthroughSession(
+  outputFormat: Pick<OutputFormat, 'type'>,
+  encoding?: StreamEncoding,
+): boolean {
+  return (
+    encoding?.mode === 'remux' ||
+    outputFormat.type === OutputFormatTypes.HlsDirectV2
+  );
+}
 
 @injectable()
 @loggingDef({ category: 'streaming' })
@@ -113,10 +136,11 @@ export class FfmpegStreamFactory {
     @injected(KEYS.SettingsDB) private settingsDB: ISettingsDB,
     @injected(KEYS.PipelineBuilderFactory)
     private pipelineBuilderFactory: PipelineBuilderFactory,
-    @injected(KEYS.ChannelDB) private channelDB: IChannelDB,
     @injected(FeatureFlagService)
     private featureFlagService: FeatureFlagService,
     @injected(StreamSelector) private streamSelector: StreamSelector,
+    @injected(ChannelAssetResolver)
+    private channelAssetResolver: ChannelAssetResolver,
     @assisted private transcodeConfig: TranscodeConfigOrm,
     @assisted private channel: ChannelOrm,
   ) {
@@ -127,11 +151,7 @@ export class FfmpegStreamFactory {
     streamUrl: string,
     opts: DeepReadonly<ConcatOptions>,
   ): Promise<FfmpegTranscodeSession> {
-    if (
-      opts.mode === 'hls_concat' ||
-      opts.mode === 'hls_direct_concat' ||
-      opts.mode === 'hls_direct_v2_concat'
-    ) {
+    if (ConcatStreamModeRemuxes[opts.mode]) {
       return this.createHlsWrapperSession(streamUrl, opts);
     }
 
@@ -321,12 +341,10 @@ export class FfmpegStreamFactory {
       throw new Error('Unsupported stream source format: ' + streamSource.type);
     }
 
-    const isRemux = encoding?.mode === 'remux';
     // Passthrough mode: copy all video/audio streams from the source without
     // re-encoding. Incompatible audio codecs get per-stream overrides.
     // Subtitles are still processed as WebVTT sidecar when available.
-    const isPassthrough =
-      isRemux || outputFormat.type === OutputFormatTypes.HlsDirectV2;
+    const isPassthrough = isPassthroughSession(outputFormat, encoding);
     const playbackParams = isPassthrough
       ? null
       : new FfmpegPlaybackParamsCalculator(
@@ -514,7 +532,7 @@ export class FfmpegStreamFactory {
       streamMode === ChannelStreamModes.HlsDirect
         ? null
         : duration.asMilliseconds(),
-      this.transcodeConfig.audioLoudnormConfig,
+      resolveAudioLevels(this.transcodeConfig, lineupItem.type),
     );
 
     let audioInput: Nullable<AudioInputSource> = null;
@@ -543,7 +561,7 @@ export class FfmpegStreamFactory {
         audioState,
       );
 
-      if (subtitleStream && this.channel.subtitlesEnabled) {
+      if (subtitleStream) {
         this.logger.trace('Using subtitle stream: %O', subtitleStream);
 
         const sidecarEnabled = this.featureFlagService.get(
@@ -599,9 +617,16 @@ export class FfmpegStreamFactory {
 
     let watermarkSource: Nullable<WatermarkInputSource> = null;
     if (watermark?.enabled) {
-      const watermarkUrl = watermark.url ?? makeLocalUrl('/images/tunarr.png');
+      // Defense-in-depth: resolve watermark URLs here as well so callers that
+      // bypass WatermarkResolver (such as TroubleshootService) cannot hand raw
+      // schemes, metadata URLs, or untrusted local paths to FFmpeg.
+      const resolvedWatermarkUrl =
+        (await this.channelAssetResolver.resolveImageAsset(watermark.url)) ??
+        makeLocalUrl('/images/tunarr.png');
       watermarkSource = new WatermarkInputSource(
-        new HttpStreamSource(watermarkUrl),
+        isHttpUrl(resolvedWatermarkUrl)
+          ? new HttpStreamSource(resolvedWatermarkUrl)
+          : new FileStreamSource(resolvedWatermarkUrl),
         StillImageStream.create({
           frameSize: FrameSize.fromResolution({
             widthPx: watermark.width,
@@ -609,7 +634,7 @@ export class FfmpegStreamFactory {
           }),
           index: 0,
         }),
-        { ...watermark, url: watermarkUrl },
+        { ...watermark, url: resolvedWatermarkUrl },
       );
     }
 
@@ -632,21 +657,17 @@ export class FfmpegStreamFactory {
     let subtitleSource: Nullable<SubtitlesInputSource> = null;
     let subtitleRendition: SubtitleRenditionInfo | undefined;
 
-    if (
-      isDefined(streamDetails.subtitleDetails) &&
-      this.channel.subtitlesEnabled
-    ) {
-      const subtitlePreferences =
-        await this.channelDB.getChannelSubtitlePreferences(this.channel.uuid);
-
-      const pickedSubtitleStream = await SubtitleStreamPicker.pickSubtitles(
-        subtitlePreferences,
-        lineupItem,
-        streamDetails.subtitleDetails,
-        // In passthrough mode, always prefer text-based subs for sidecar
-        // since burn-in is not available.
-        { preferTextBased: true },
-      );
+    // In passthrough mode, only sidecar (Convert) is available since we're
+    // not re-encoding video for burn-in.
+    if (isDefined(streamDetails.subtitleDetails)) {
+      const pickedSubtitleStream =
+        await this.streamSelector.selectSubtitleStream({
+          channel: this.channel,
+          lineupItem,
+          audioStreams: streamDetails.audioDetails,
+          subtitleStreams: streamDetails.subtitleDetails,
+          hints: { preferTextBased: true },
+        });
 
       if (pickedSubtitleStream) {
         this.logger.trace('Using subtitle stream: %O', pickedSubtitleStream);
@@ -658,25 +679,22 @@ export class FfmpegStreamFactory {
             .with(P.string, (path) => new FileStreamSource(path))
             .otherwise(() => streamSource);
 
-          const stream = match(pickedSubtitleStream.type)
-            .with(
-              'embedded',
-              () =>
-                new EmbeddedSubtitleStream(
-                  pickedSubtitleStream.codec,
-                  pickedSubtitleStream.index ?? 0,
-                  SubtitleMethods.Convert,
-                ),
-            )
-            .with(
-              'external',
-              () =>
-                new ExternalSubtitleStream(
-                  pickedSubtitleStream.codec,
-                  SubtitleMethods.Convert,
-                ),
-            )
-            .otherwise(() => null);
+          let stream: EmbeddedSubtitleStream | ExternalSubtitleStream;
+          switch (pickedSubtitleStream.type) {
+            case 'embedded':
+              stream = new EmbeddedSubtitleStream(
+                pickedSubtitleStream.codec,
+                pickedSubtitleStream.index ?? 0,
+                SubtitleMethods.Convert,
+              );
+              break;
+            case 'external':
+              stream = new ExternalSubtitleStream(
+                pickedSubtitleStream.codec,
+                SubtitleMethods.Convert,
+              );
+              break;
+          }
 
           if (stream) {
             subtitleSource = new SubtitlesInputSource(
@@ -732,16 +750,22 @@ export class FfmpegStreamFactory {
     // so there are no alternate audio renditions to advertise.
     const audioRenditions: AudioRenditionInfo[] = [];
     if (isPassthrough && streamDetails.audioDetails) {
-      for (let i = 0; i < streamDetails.audioDetails.length; i++) {
-        const audio = streamDetails.audioDetails[i]!;
+      const audioDetails = streamDetails.audioDetails;
+
+      // RFC 8216 allows at most one DEFAULT=YES per group. Prefer the first
+      // track the source flags as default, else the first track.
+      const flaggedDefault = audioDetails.findIndex((audio) => audio.default);
+      const defaultIndex = flaggedDefault === -1 ? 0 : flaggedDefault;
+
+      audioDetails.forEach((audio, i) => {
         audioRenditions.push({
           language: audio.languageCodeISO6392 ?? audio.language ?? 'und',
           languageName: audio.language,
           title: audio.title,
           channels: audio.channels,
-          default: i === 0 || (audio.default ?? false),
+          default: i === defaultIndex,
         });
-      }
+      });
     }
 
     return { audio: audioRenditions, subtitle: subtitleRendition };
@@ -905,13 +929,19 @@ export class FfmpegStreamFactory {
     const defaultOfflinePicture = makeLocalUrl(
       `/api/offair/slates/${slateVariant}/image?aspect=${aspectParam}`,
     );
-    const offlinePicture = isNonEmptyString(this.channel.offline?.picture)
-      ? this.channel.offline!.picture!
-      : defaultOfflinePicture;
+
+    const resolvedPicture =
+      (await this.channelAssetResolver.resolveImageAsset(
+        this.channel.offline?.picture,
+      )) ?? defaultOfflinePicture;
 
     const offlineInput = VideoInputSource.withStream(
-      new HttpStreamSource(offlinePicture),
-      StillImageStream.create({
+      isHttpUrl(resolvedPicture)
+        ? new HttpStreamSource(resolvedPicture)
+        : new FileStreamSource(resolvedPicture),
+      VideoStream.create({
+        inputKind: 'stillimage',
+        codec: 'unknown',
         frameSize: FrameSize.create({ width: is43 ? 1440 : 1920, height: 1080 }),
         index: 0,
       }),
@@ -931,7 +961,9 @@ export class FfmpegStreamFactory {
       duration.asMilliseconds(),
     );
 
-    const audioInput = this.createPlaceholderAudioInput(audioState);
+    const audioInput =
+      (await this.createOfflineSoundtrackInput(audioState)) ??
+      this.createPlaceholderAudioInput(audioState);
 
     const builder = await this.pipelineBuilderFactory(this.transcodeConfig)
       .setHardwareAccelerationMode(
@@ -1003,7 +1035,10 @@ export class FfmpegStreamFactory {
   private createAudioState(
     playbackParams: FfmpegPlaybackParams,
     audioDuration: number | null,
-    loudnormConfig?: LoudnormConfig | null,
+    levels: AudioLevels = {
+      volumePercent: this.transcodeConfig.audioVolumePercent,
+      loudnormConfig: null,
+    },
   ): AudioState {
     return AudioState.create({
       audioEncoder: playbackParams.audioFormat,
@@ -1011,10 +1046,67 @@ export class FfmpegStreamFactory {
       audioBitrate: playbackParams.audioBitrate,
       audioBufferSize: playbackParams.audioBufferSize,
       audioSampleRate: playbackParams.audioSampleRate,
-      audioVolume: this.transcodeConfig.audioVolumePercent,
+      audioVolume: levels.volumePercent,
       audioDuration,
-      loudnormConfig: loudnormConfig ?? null,
+      loudnormConfig: levels.loudnormConfig,
     });
+  }
+
+  /**
+   * Loops the channel's fallback soundtrack under the offline picture.
+   * Returns nothing when no soundtrack is set or no audio stream can be
+   * probed from it, so the caller falls back to placeholder audio.
+   */
+  private async createOfflineSoundtrackInput(
+    audioState: AudioState,
+  ): Promise<Maybe<AudioInputSource>> {
+    const soundtrack = await this.channelAssetResolver.resolveSoundtrackAsset(
+      this.channel.offline?.soundtrack,
+    );
+    if (!isNonEmptyString(soundtrack)) {
+      return;
+    }
+
+    const probeResult = await Result.attemptAsync(() =>
+      this.ffmpegInfo.probeFile(soundtrack, SoundtrackProbeTimeoutMs),
+    );
+    if (probeResult.isFailure()) {
+      this.logger.warn(
+        probeResult.error,
+        'Unable to probe fallback soundtrack %s for channel %s',
+        soundtrack,
+        this.channel.uuid,
+      );
+      return;
+    }
+
+    const audioStream = find(
+      probeResult.get()?.streams,
+      (stream): stream is FfprobeAudioStream => stream.codec_type === 'audio',
+    );
+    if (!audioStream) {
+      this.logger.warn(
+        'Fallback soundtrack %s for channel %s has no audio stream',
+        soundtrack,
+        this.channel.uuid,
+      );
+      return;
+    }
+
+    // The session's infinite loop flag makes the pipeline loop this input.
+    const location = loopableInputLocation(soundtrack);
+    const source = isHttpUrl(soundtrack)
+      ? new HttpStreamSource(location)
+      : new FileStreamSource(location);
+    return AudioInputSource.withStream(
+      source,
+      AudioStream.create({
+        index: audioStream.index,
+        codec: audioStream.codec_name,
+        channels: audioStream.channels ?? -1,
+      }),
+      audioState,
+    );
   }
 
   private createPlaceholderAudioInput(

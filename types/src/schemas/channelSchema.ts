@@ -1,8 +1,6 @@
 import z from 'zod/v4';
 import type { TupleToUnion } from '../util.js';
 import { ResolutionSchema } from './miscSchemas.js';
-import { ProgramSchema } from './programmingSchema.js';
-import { SubtitlePreference } from './subtitleSchema.js';
 import {
   ChannelIconSchema,
   ContentProgramTypeSchema,
@@ -101,6 +99,8 @@ export const HlsDirectStreamMode = 'hls_direct';
 export const HlsDirectConcatStreamMode = 'hls_direct_concat';
 export const HlsDirectV2StreamMode = 'hls_direct_v2';
 export const HlsDirectV2ConcatStreamMode = 'hls_direct_v2_concat';
+export const EtvNextStreamMode = 'etv_next';
+export const EtvNextConcatStreamMode = 'etv_next_concat';
 
 export const ChannelStreamMode = {
   Hls: HlsChannelStreamMode,
@@ -142,6 +142,30 @@ export type ChannelConcatStreamMode = TupleToUnion<
 >;
 export const ChannelConcatStreamModeSchema = z.enum(ChannelConcatStreamModes);
 
+/**
+ * Stream modes a running session can have, as opposed to the modes a channel
+ * can be saved as. `etv_next` is a backend the feature flag routes to, not a
+ * setting, so it appears in session keys and stream URLs but never on a
+ * channel or in the database.
+ */
+export const SessionStreamModes = [
+  ...ChannelStreamModes,
+  EtvNextStreamMode,
+] as const;
+
+export const SessionConcatStreamModes = [
+  ...ChannelConcatStreamModes,
+  EtvNextConcatStreamMode,
+] as const;
+
+export type SessionStreamMode = TupleToUnion<typeof SessionStreamModes>;
+export const SessionStreamModeSchema = z.enum(SessionStreamModes);
+
+export type SessionConcatStreamMode = TupleToUnion<
+  typeof SessionConcatStreamModes
+>;
+export const SessionConcatStreamModeSchema = z.enum(SessionConcatStreamModes);
+
 export const StreamConnectionDetailsSchema = z.object({
   ip: z.ipv4().or(z.ipv6()),
   userAgent: z.string().optional(),
@@ -150,7 +174,7 @@ export const StreamConnectionDetailsSchema = z.object({
 });
 
 export const ChannelSessionSchema = z.object({
-  type: z.enum([...ChannelStreamModes, ...ChannelConcatStreamModes]),
+  type: z.enum([...SessionStreamModes, ...SessionConcatStreamModes]),
   state: z.string(),
   numConnections: z.number().nonnegative(),
   connections: z.array(StreamConnectionDetailsSchema),
@@ -194,7 +218,6 @@ export type ChannelAiConfig = z.infer<typeof ChannelAiConfigSchema>;
 export const ChannelSchema = z.object({
   disableFillerOverlay: z.boolean(),
   duration: z.number(),
-  fallback: z.array(ProgramSchema).optional(),
   fillerCollections: z.array(FillerCollectionSchema).optional(),
   fillerRepeatCooldown: z.number().optional(),
   groupTitle: z.string(),
@@ -219,24 +242,49 @@ export const ChannelSchema = z.object({
   subtitlesEnabled: z.boolean(),
   subtitlePreferences: z.array(SubtitlePreference).nonempty().optional(),
   aiConfig: ChannelAiConfigSchema.optional(),
+
+  /**
+   * Routes this channel to the ErsatzTV next backend while the global feature
+   * flag is off. The flag enrolls every channel on its own, so this only
+   * decides anything when the flag is off. That is what lets a user move
+   * channels over one at a time before flipping the flag for the rest.
+   *
+   * Defaulted rather than required so a client written before the field
+   * existed can still save a channel.
+   */
+  useEtvNext: z.boolean().default(false),
+  // The channel's stream selection profile. null means the default profile.
+  streamSelectionProfileId: z.uuid().nullable(),
+
+  // The program that plays during flex when the offline mode is 'clip' and no
+  // filler is eligible. Only single-channel responses carry it. On save,
+  // omitted leaves it unchanged and null clears it.
+  fallbackProgramId: z.uuid().nullable().optional(),
 });
 
 // The write path validates strictly: a bad icon or watermark value is a 400,
 // not a 200 that stored something else. The read path (ChannelSchema, used on
 // channel responses) stays lenient so existing rows still serialize.
 export const SaveableChannelSchema = ChannelSchema.omit({
-  fallback: true, // Figure out how to update this
   programCount: true,
   transcoding: true,
   sessions: true,
 })
   .partial({
     onDemand: true,
+    // Omitted leaves the assignment unchanged; null clears it.
+    streamSelectionProfileId: true,
   })
   .extend({
     icon: StrictChannelIconSchema,
     watermark: StrictWatermarkSchema.optional(),
   });
+
+// A missing startTime leaves the stored value unchanged. Server-computed
+// rebases are exact and must survive saves of unrelated settings.
+export const UpdateChannelRequestSchema = SaveableChannelSchema.partial({
+  startTime: true,
+});
 
 export const NewChannelSaveRequestSchema = z.object({
   type: z.literal('new'),

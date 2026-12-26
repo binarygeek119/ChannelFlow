@@ -1,3 +1,4 @@
+import { StrictChannelIconSchema } from '@tunarr/types/schemas';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   deleteIfLocalAndCleared,
@@ -49,6 +50,40 @@ describe('iconUtil', () => {
         ),
       ).toBe('channel_icon.jpg');
     });
+
+    test('returns null for non-http(s) URL schemes', () => {
+      expect(
+        extractLocalUploadFilename('x://h/images/uploads/icon.png'),
+      ).toBeNull();
+      expect(
+        extractLocalUploadFilename('x://h/images/uploads/..\\..\\db.db'),
+      ).toBeNull();
+      expect(
+        extractLocalUploadFilename('file:///images/uploads/icon.png'),
+      ).toBeNull();
+    });
+
+    test('returns null when the filename is empty, a dot segment, or contains separators or drive colons', () => {
+      expect(
+        extractLocalUploadFilename('http://localhost:8000/images/uploads/'),
+      ).toBeNull();
+      expect(
+        extractLocalUploadFilename(
+          'http://localhost:8000/images/uploads/sub/icon.png',
+        ),
+      ).toBeNull();
+      expect(
+        extractLocalUploadFilename('http://localhost:8000/images/uploads/..'),
+      ).toBeNull();
+      expect(
+        extractLocalUploadFilename('http://localhost:8000/images/uploads/.'),
+      ).toBeNull();
+      expect(
+        extractLocalUploadFilename(
+          'http://localhost:8000/images/uploads/C:db.db',
+        ),
+      ).toBeNull();
+    });
   });
 
   describe('resolveIconUrl', () => {
@@ -70,6 +105,28 @@ describe('iconUtil', () => {
         position: 'bottom-right' as const,
       };
       expect(resolveIconUrl(icon, defaultUrl)).toBe(icon.path);
+    });
+
+    test('trims whitespace around a stored path', () => {
+      const icon = {
+        path: ' http://192.168.1.2:8080/images/logo.png \n',
+        width: 0,
+        duration: 0,
+        position: 'bottom-right' as const,
+      };
+      expect(resolveIconUrl(icon, defaultUrl)).toBe(
+        'http://192.168.1.2:8080/images/logo.png',
+      );
+    });
+
+    test('returns defaultUrl when path is only whitespace', () => {
+      const icon = {
+        path: '   ',
+        width: 0,
+        duration: 0,
+        position: 'bottom-right' as const,
+      };
+      expect(resolveIconUrl(icon, defaultUrl)).toBe(defaultUrl);
     });
 
     test('returns defaultUrl when path is empty and useDefaultIconFallback is true', () => {
@@ -110,6 +167,7 @@ describe('iconUtil', () => {
     const localIconUrl = 'http://localhost:8000/images/uploads/abc123_icon.png';
 
     beforeEach(() => {
+      vi.mocked(fsUtil.deleteUploadedFile).mockClear();
       vi.mocked(fsUtil.deleteUploadedFile).mockResolvedValue(undefined);
     });
 
@@ -135,6 +193,25 @@ describe('iconUtil', () => {
       );
     });
 
+    test('does nothing for traversal payloads or non-http(s) schemes', async () => {
+      await deleteIfLocalAndCleared(
+        'x://h/images/uploads/..\\..\\db.db',
+        '',
+        dbDir,
+      );
+      await deleteIfLocalAndCleared(
+        'http://localhost:8000/images/uploads/sub/icon.png',
+        '',
+        dbDir,
+      );
+      await deleteIfLocalAndCleared(
+        'http://localhost:8000/images/uploads/',
+        '',
+        dbDir,
+      );
+      expect(fsUtil.deleteUploadedFile).not.toHaveBeenCalled();
+    });
+
     test('propagates errors from deleteUploadedFile', async () => {
       vi.mocked(fsUtil.deleteUploadedFile).mockRejectedValue(
         new Error('ENOENT: no such file'),
@@ -143,5 +220,14 @@ describe('iconUtil', () => {
         deleteIfLocalAndCleared(localIconUrl, '', dbDir),
       ).rejects.toThrow('ENOENT: no such file');
     });
+  });
+});
+
+describe('StrictChannelIconSchema', () => {
+  test('trims whitespace from path on save', () => {
+    const icon = StrictChannelIconSchema.parse({
+      path: ' http://192.168.1.2:8080/images/logo.png ',
+    });
+    expect(icon.path).toBe('http://192.168.1.2:8080/images/logo.png');
   });
 });

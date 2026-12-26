@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cc074031-12ff-4b52-a1f9-b883480c9c7c",
+  "id": "178577e5-5879-4963-a1bb-c40956590404",
   "prevId": "82ebb6a6-53fd-4587-ac19-31bddb77c6b8",
   "tables": {
     "artwork": {
@@ -267,7 +267,7 @@
         },
         "number": {
           "name": "number",
-          "type": "real",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -2639,6 +2639,15 @@
           "name": "program_grouping_state_index",
           "columns": [
             "state"
+          ],
+          "isUnique": false
+        },
+        "program_grouping_media_source_library_external_key_index": {
+          "name": "program_grouping_media_source_library_external_key_index",
+          "columns": [
+            "media_source_id",
+            "library_id",
+            "external_key"
           ],
           "isUnique": false
         }

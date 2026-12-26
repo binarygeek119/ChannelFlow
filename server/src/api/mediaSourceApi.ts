@@ -20,6 +20,7 @@ import {
   BasicIdParamSchema,
   InsertMediaSourceRequestSchema,
   MediaSourceStatusSchema,
+  PagedResult,
   ScanProgressSchema,
   UpdateMediaSourceLibraryRequest,
   UpdateMediaSourceRequestSchema,
@@ -42,8 +43,14 @@ import type { MediaSourceWithRelations } from '../db/schema/derivedTypes.js';
 import { EntityMutex } from '../services/EntityMutex.ts';
 import { MediaSourceLibraryRefresher } from '../services/MediaSourceLibraryRefresher.ts';
 import { MediaSourceProgressService } from '../services/scanner/MediaSourceProgressService.ts';
-import { TruthyQueryParam } from '../types/schemas.ts';
+import type { MediaSourceScanCoordinator } from '../services/scanner/MediaSourceScanCoordinator.ts';
+import { findBadRequestError } from '../types/errors.ts';
+import {
+  LibraryProgramsPagingParams,
+  TruthyQueryParam,
+} from '../types/schemas.ts';
 import { fileExists } from '../util/fsUtil.ts';
+import { localSourcePaths } from '../util/mediaSources.ts';
 
 export const mediaSourceRouter: RouterPluginAsyncCallback = async (
   fastify,
@@ -312,8 +319,10 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
         params: z.object({
           libraryId: z.string(),
         }),
+        querystring: LibraryProgramsPagingParams,
         response: {
-          200: z.array(ContentProgramSchema),
+          200: PagedResult(ContentProgramSchema.array()),
+          400: z.object({ message: z.string() }),
           404: z.void(),
         },
       },
@@ -327,22 +336,28 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
         return res.status(404).send();
       }
 
-      const programs =
+      const { total, results } =
         await req.serverCtx.programDB.getMediaSourceLibraryPrograms(
           req.params.libraryId,
+          req.query,
         );
 
       const materialized = await container
         .get<MaterializeProgramsCommand>(MaterializeProgramsCommand)
-        .execute(programs);
+        .execute(results);
 
-      return res.send(
-        seq.collect(materialized, (program) =>
-          req.serverCtx.programConverter.materializedProgramToContentProgram(
-            program,
-          ),
+      const programs = seq.collect(materialized, (program) =>
+        req.serverCtx.programConverter.materializedProgramToContentProgram(
+          program,
         ),
       );
+
+      return res.send({
+        total,
+        result: programs,
+        size: programs.length,
+        offset: req.query.offset,
+      });
     },
   );
 
@@ -386,14 +401,16 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
           ? progressService.getScanProgress(req.params.mediaSourceId)
           : progressService.getScanProgress(req.params.libraryId);
 
-      const response = match(progress)
-        .returnType<ScanProgress>()
-        .with({ state: 'in_progress' }, (ip) => ({
-          ...ip,
-          startedAt: +ip.startedAt,
-        }))
-        .with(P._, (p) => p)
-        .exhaustive();
+      let response: ScanProgress;
+      switch (progress.state) {
+        case 'in_progress':
+          response = { ...progress, startedAt: +progress.startedAt };
+          break;
+        case 'not_scanning':
+        case 'queued':
+          response = progress;
+          break;
+      }
 
       return res.send(response);
     },
@@ -436,9 +453,7 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
     {
       schema: {
         tags: ['Media Source'],
-        params: BasicIdParamSchema.extend({
-          libraryId: z.string(),
-        }),
+        params: BasicIdParamSchema,
         querystring: z.object({
           forceScan: TruthyQueryParam.optional(),
         }),
@@ -457,6 +472,20 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
       if (!mediaSource) {
         return res.status(404).send();
       }
+
+      const libraries = mediaSource.libraries.filter((lib) => lib.enabled);
+      if (isEmpty(libraries)) {
+        return res.status(501).send();
+      }
+
+      await queueScans(
+        req.serverCtx.mediaSourceScanCoordinator,
+        mediaSource,
+        libraries,
+        !!req.query.forceScan,
+      );
+
+      return res.status(202).send();
     },
   );
 
@@ -495,35 +524,16 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
             (lib) => lib.uuid === req.params.libraryId && lib.enabled,
           );
 
-      if (!libraries || isEmpty(libraries)) {
+      if (isEmpty(libraries)) {
         return res.status(501).send();
       }
 
-      if (mediaSource.type === 'local') {
-        const result = await req.serverCtx.mediaSourceScanCoordinator.addLocal({
-          forceScan: !!req.query.forceScan,
-          mediaSourceId: mediaSource.uuid,
-        });
-        if (!result) {
-          logger.error(
-            'Unable to schedule local media source ID %s for scanning',
-            mediaSource.uuid,
-          );
-        }
-      } else {
-        for (const library of libraries) {
-          const result = await req.serverCtx.mediaSourceScanCoordinator.add({
-            libraryId: library.uuid,
-            forceScan: !!req.query.forceScan,
-          });
-          if (!result) {
-            logger.error(
-              'Unable to schedule library ID %s for scanning',
-              library.uuid,
-            );
-          }
-        }
-      }
+      await queueScans(
+        req.serverCtx.mediaSourceScanCoordinator,
+        mediaSource,
+        libraries,
+        !!req.query.forceScan,
+      );
 
       return res.status(202).send();
     },
@@ -554,45 +564,45 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
           return res.status(404).send();
         }
 
-        const healthyPromise = match(server)
-          .returnType<Promise<MediaSourceStatus>>()
-          .with({ type: 'plex' }, async (server) => {
-            return (
-              await req.serverCtx.mediaSourceApiFactory.getPlexApiClientForMediaSource(
-                server,
-              )
-            ).checkServerStatus();
-          })
-          .with({ type: 'jellyfin' }, async (server) => {
-            return (
-              await req.serverCtx.mediaSourceApiFactory.getJellyfinApiClientForMediaSource(
-                server,
-              )
-            ).ping();
-          })
-          .with({ type: 'emby' }, async (server) => {
-            return (
-              await req.serverCtx.mediaSourceApiFactory.getEmbyApiClientForMediaSource(
-                server,
-              )
-            ).ping();
-          })
-          .with({ type: 'local' }, async (source) => {
-            // TODO: Check all paths.
-            let ok = true;
-            for (const mediaPath of source.paths) {
-              ok &&= await fileExists(mediaPath.path);
-              if (!ok) {
-                break;
+        const checkHealth = async (): Promise<MediaSourceStatus> => {
+          switch (server.type) {
+            case 'plex':
+              return (
+                await req.serverCtx.mediaSourceApiFactory.getPlexApiClientForMediaSource(
+                  server,
+                )
+              ).checkServerStatus();
+            case 'jellyfin':
+              return (
+                await req.serverCtx.mediaSourceApiFactory.getJellyfinApiClientForMediaSource(
+                  server,
+                )
+              ).ping();
+            case 'emby':
+              return (
+                await req.serverCtx.mediaSourceApiFactory.getEmbyApiClientForMediaSource(
+                  server,
+                )
+              ).ping();
+            case 'local': {
+              // TODO: Check all paths.
+              let ok = true;
+              for (const mediaPath of server.paths) {
+                ok &&= await fileExists(mediaPath.path);
+                if (!ok) {
+                  break;
+                }
+              }
+              if (ok) {
+                return { healthy: true };
+              } else {
+                return { healthy: false, status: 'unreachable' };
               }
             }
-            if (ok) {
-              return { healthy: true };
-            } else {
-              return { healthy: false, status: 'unreachable' };
-            }
-          })
-          .exhaustive();
+          }
+        };
+
+        const healthyPromise = checkHealth();
 
         const status = await Promise.race([
           healthyPromise,
@@ -822,13 +832,55 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
         body: UpdateMediaSourceRequestSchema,
         response: {
           200: z.void(),
+          400: z.object({ message: z.string() }),
           500: z.void(),
         },
       },
     },
     async (req, res) => {
       try {
-        await req.serverCtx.mediaSourceDB.updateMediaSource(req.body);
+        const trashed = await req.serverCtx.mediaSourceDB.updateMediaSource(
+          req.body,
+        );
+        const trashedIds = [...trashed.programIds, ...trashed.groupingIds];
+        if (trashedIds.length > 0) {
+          // What a removed path held is in the trash now; keep the search index
+          // in step. Groupings share the index with programs and the Trash page
+          // reads `state` off it, so they go along with the programs.
+          try {
+            await req.serverCtx.searchService.updatePrograms(
+              trashedIds.map((id) => ({ id, state: 'missing' })),
+            );
+          } catch (err) {
+            // The update is committed either way, so a search outage must not
+            // fail the request. The scanners treat the same call the same way.
+            logger.error(
+              err,
+              'Could not mark %d trashed items in the search index.',
+              trashedIds.length,
+            );
+          }
+        }
+        const restoredIds = [
+          ...trashed.restoredProgramIds,
+          ...trashed.restoredGroupingIds,
+        ];
+        if (restoredIds.length > 0) {
+          // A path that comes back takes its programs and groupings out of the
+          // trash; the scan below leaves unchanged folders alone, so the index
+          // (which the Trash page reads `state` from) is what brings them back.
+          try {
+            await req.serverCtx.searchService.updatePrograms(
+              restoredIds.map((id) => ({ id, state: 'ok' })),
+            );
+          } catch (err) {
+            logger.error(
+              err,
+              'Could not restore %d items in the search index.',
+              restoredIds.length,
+            );
+          }
+        }
         if (req.body.type === 'local') {
           await req.serverCtx.mediaSourceScanCoordinator.addLocal({
             mediaSourceId: tag(req.body.id),
@@ -848,6 +900,10 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
 
         return res.status(200).send();
       } catch (err) {
+        const badRequest = findBadRequestError(err);
+        if (badRequest) {
+          return res.status(400).send({ message: badRequest.message });
+        }
         logger.error(err, 'Could not update media source.');
         req.serverCtx.eventService.push({
           type: 'settings-update',
@@ -922,6 +978,42 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
     },
   );
 
+  // A local source scans as one unit, so it gets a single local scan no
+  // matter how many libraries are passed in.
+  async function queueScans(
+    coordinator: MediaSourceScanCoordinator,
+    mediaSource: MediaSourceWithRelations,
+    libraries: MediaSourceWithRelations['libraries'],
+    forceScan: boolean,
+  ) {
+    if (mediaSource.type === 'local') {
+      const result = await coordinator.addLocal({
+        forceScan,
+        mediaSourceId: mediaSource.uuid,
+      });
+      if (!result) {
+        logger.error(
+          'Unable to schedule local media source ID %s for scanning',
+          mediaSource.uuid,
+        );
+      }
+      return;
+    }
+
+    for (const library of libraries) {
+      const result = await coordinator.add({
+        libraryId: library.uuid,
+        forceScan,
+      });
+      if (!result) {
+        logger.error(
+          'Unable to schedule library ID %s for scanning',
+          library.uuid,
+        );
+      }
+    }
+  }
+
   // TODO put this in its own class.
   function convertToApiMediaSource(
     entityLocker: EntityMutex,
@@ -989,8 +1081,8 @@ export const mediaSourceRouter: RouterPluginAsyncCallback = async (
           type: source.type,
           name: source.name,
           mediaType: source.mediaType,
-          paths: source.libraries.map((path) => path.externalKey),
-          libraries: source.libraries.map((library) => ({
+          paths: localSourcePaths(source.libraries ?? []),
+          libraries: (source.libraries ?? []).map((library) => ({
             id: library.uuid,
             type: source.type,
             enabled: library.enabled,

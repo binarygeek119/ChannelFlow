@@ -106,6 +106,13 @@ export interface IProgramDB {
     chunkSize?: number,
   ): Promise<ProgramGroupingOrmWithRelations[]>;
 
+  lookupProgramGroupingIdsByExternalIds(
+    eids:
+      | Set<[RemoteSourceType, MediaSourceId, string]>
+      | Set<readonly [RemoteSourceType, MediaSourceId, string]>,
+    chunkSize?: number,
+  ): Promise<MinimalProgramGroupingLookup[]>;
+
   getChildren(
     parentId: string,
     parentType: 'season' | 'album',
@@ -147,6 +154,13 @@ export interface IProgramDB {
       | Set<readonly [RemoteSourceType, MediaSourceId, string]>,
     chunkSize?: number,
   ): Promise<ProgramOrmWithExternalIds[]>;
+
+  lookupProgramIdsByExternalIds(
+    ids:
+      | Set<[RemoteSourceType, MediaSourceId, string]>
+      | Set<readonly [RemoteSourceType, MediaSourceId, string]>,
+    chunkSize?: number,
+  ): Promise<MinimalProgramLookup[]>;
 
   programIdsByExternalIds(
     ids: Set<[string, string, string]>,
@@ -202,7 +216,8 @@ export interface IProgramDB {
 
   getMediaSourceLibraryPrograms(
     libraryId: string,
-  ): Promise<ProgramOrmWithExternalIds[]>;
+    params: PageParams,
+  ): Promise<PagedResult<ProgramOrmWithExternalIds>>;
 
   getProgramInfoForMediaSource(
     mediaSourceId: MediaSourceId,
@@ -260,6 +275,11 @@ export interface IProgramDB {
     newState: ProgramState,
   ): Promise<void>;
 
+  syncGroupingStatesForLibrary(
+    libraryId: string,
+    types: readonly ProgramGroupingType[],
+  ): Promise<{ missingIds: string[]; restoredIds: string[] }>;
+
   upsertProgramGroupingGenres(
     groupingId: string,
     genres: NewGenre[],
@@ -277,6 +297,7 @@ export type ProgramCanonicalIdLookupResult = {
   // Pre-alpha programs will not have this on first run
   libraryId: Nullable<string>;
   externalKey: string;
+  state: ProgramState;
 };
 
 export type ProgramGroupingCanonicalIdLookupResult = {
@@ -309,4 +330,22 @@ export type ProgramUpsertRequest = {
   externalIds: NewSingleOrMultiExternalId[];
   versions: NewProgramVersion[];
   artwork?: NewArtwork[];
+};
+
+export type MinimalProgramLookup = {
+  uuid: string;
+  type: ProgramType;
+  externalIds: {
+    sourceType: ProgramExternalIdSourceType;
+    externalKey: string;
+  }[];
+};
+
+export type MinimalProgramGroupingLookup = {
+  uuid: string;
+  type: ProgramGroupingType;
+  externalIds: {
+    sourceType: ProgramExternalIdSourceType;
+    externalKey: string;
+  }[];
 };

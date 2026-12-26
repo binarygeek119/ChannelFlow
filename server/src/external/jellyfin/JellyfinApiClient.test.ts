@@ -1,5 +1,8 @@
 import { Result } from '@/types/result.js';
-import type { JellyfinItem as ApiJellyfinItem } from '@tunarr/types/jellyfin';
+import {
+  JellyfinItem,
+  type JellyfinItem as ApiJellyfinItem,
+} from '@tunarr/types/jellyfin';
 import { describe, expect, it, vi } from 'vitest';
 import type { MediaStream } from '../../types/Media.ts';
 import movieWithExternalSubtitles from './__fixtures__/movie-with-external-subtitles.json' with { type: 'json' };
@@ -301,5 +304,404 @@ describe('JellyfinApiClient library scans with Jellyfin collections', () => {
     const shows = await collect(client.getTvShowLibraryContents('library-1'));
 
     expect(shows.map((s) => s.title)).toEqual(['Standalone', 'Member']);
+  });
+});
+
+// Fake /Items for the children of one BoxSet. A recursive query also returns
+// what sits under each member (here, `nested`); a non-recursive one returns
+// only the members. Records every request so tests can count them.
+function mockJellyfinBoxSetChildren(
+  client: JellyfinApiClient,
+  boxSetId: string,
+  members: unknown[],
+  nested: unknown[],
+) {
+  const requests: Record<string, unknown>[] = [];
+  vi.spyOn(client, 'doTypeCheckedGet' as never).mockImplementation(((
+    _path: string,
+    _schema: unknown,
+    config: { params: Record<string, unknown> },
+  ) => {
+    requests.push(config.params);
+    const items =
+      config.params['parentId'] !== boxSetId
+        ? []
+        : config.params['recursive'] === 'false'
+          ? members
+          : [...members, ...nested];
+    const start = (config.params['startIndex'] as number | undefined) ?? 0;
+    const limit = (config.params['limit'] as number | undefined) ?? 50;
+    return Promise.resolve(
+      Result.success({
+        Items: items.slice(start, start + limit),
+        TotalRecordCount: items.length,
+        StartIndex: start,
+      }),
+    );
+  }) as never);
+  return requests;
+}
+
+describe('JellyfinApiClient collection items', () => {
+  it('requests each page of a collection once', async () => {
+    const client = makeMinimalJellyfinClient();
+    const requests = mockJellyfinBoxSetChildren(
+      client,
+      'boxset-1',
+      Array.from({ length: 120 }, (_, i) => series(`s${i}`, `Show ${i}`)),
+      [],
+    );
+
+    const items = await collect(client.getCollectionItems('boxset-1', 50));
+
+    expect(items).toHaveLength(120);
+    expect(requests.map((params) => params['startIndex'])).toEqual([
+      0, 50, 100,
+    ]);
+  });
+
+  it('returns only the direct members of a collection', async () => {
+    const client = makeMinimalJellyfinClient();
+    const requests = mockJellyfinBoxSetChildren(
+      client,
+      'boxset-1',
+      [series('s1', 'Member Show'), movie('m1', 'Member Movie')],
+      [series('nested-1', 'Not A Member')],
+    );
+
+    const items = await collect(client.getCollectionItems('boxset-1'));
+
+    expect(items.map((item) => item.externalId)).toEqual(['s1', 'm1']);
+    expect(requests.every((params) => params['recursive'] === 'false')).toBe(
+      true,
+    );
+  });
+
+  it('stops when a page comes back empty', async () => {
+    const client = makeMinimalJellyfinClient();
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(client, 'doTypeCheckedGet' as never).mockImplementation(((
+      _path: string,
+      _schema: unknown,
+      config: { params: Record<string, unknown> },
+    ) => {
+      requests.push(config.params);
+      // Reports more items than it ever returns.
+      return Promise.resolve(
+        Result.success({ Items: [], TotalRecordCount: 500, StartIndex: 0 }),
+      );
+    }) as never);
+
+    const items = await collect(client.getCollectionItems('boxset-1', 50));
+
+    expect(items).toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+});
+
+// Jellyfin 12 answers /Artists/AlbumArtists with a total of 0 and no items when
+// the request sends includeItemTypes=MusicArtist. Only that endpoint lists
+// artists, so any other path gets no items.
+function mockJellyfinAlbumArtists(
+  client: JellyfinApiClient,
+  artists: unknown[],
+) {
+  return vi.spyOn(client, 'doTypeCheckedGet' as never).mockImplementation(((
+    path: string,
+    _schema: unknown,
+    config: { params: Record<string, unknown> },
+  ) => {
+    const matching =
+      path === '/Artists/AlbumArtists' &&
+      config.params['includeItemTypes'] === undefined
+        ? artists
+        : [];
+    const start = (config.params['startIndex'] as number | undefined) ?? 0;
+    const limit = (config.params['limit'] as number | undefined) ?? 50;
+    return Promise.resolve(
+      Result.success({
+        Items: matching.slice(start, start + limit),
+        TotalRecordCount: matching.length,
+        StartIndex: start,
+      }),
+    );
+  }) as never);
+}
+
+describe('JellyfinApiClient music library scans', () => {
+  it('returns every album artist, not only the first page', async () => {
+    const client = makeMinimalJellyfinClient();
+    mockJellyfinAlbumArtists(
+      client,
+      Array.from({ length: 120 }, (_, i) => ({
+        Id: `artist-${i}`,
+        Name: `Artist ${i}`,
+        Type: 'MusicArtist',
+      })),
+    );
+
+    const artists = await collect(
+      client.getMusicLibraryContents('library-1', 50),
+    );
+
+    expect(artists).toHaveLength(120);
+  });
+});
+
+describe('JellyfinApiClient whole-millisecond duration flooring', () => {
+  // 14,781,257,330 ticks = 1,478,125.733 ms -> must floor to 1,478,125 ms.
+  const fractionalTicks = 14_781_257_330;
+  const expectedMs = 1_478_125;
+
+  const baseMediaSources = [
+    {
+      Id: 'source-1',
+      Path: '/media/item.mkv',
+      RunTimeTicks: fractionalTicks,
+      MediaStreams: [
+        {
+          Type: 'Video',
+          Index: 0,
+          Codec: 'h264',
+          Width: 1920,
+          Height: 1080,
+          AspectRatio: '16:9',
+          IsExternal: false,
+        },
+      ],
+    },
+  ];
+
+  it('floors movie duration, mediaItem duration, and chapter timestamps', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'getRawItem').mockResolvedValue(
+      Result.success({
+        ...movieWithExternalSubtitles,
+        Id: 'movie-1',
+        Name: 'Fractional Movie',
+        Type: 'Movie',
+        RunTimeTicks: fractionalTicks,
+        MediaSources: baseMediaSources,
+        Chapters: [
+          { Name: 'Intro', StartPositionTicks: 12_345_678 },
+          { Name: 'Main', StartPositionTicks: 500_009_999 },
+        ],
+      } as never),
+    );
+
+    const result = await client.getMovie('movie-1');
+    expect(result.isSuccess()).toBe(true);
+    const parsed = result.get();
+    expect(parsed.duration).toBe(expectedMs);
+    expect(parsed.mediaItem?.duration).toBe(expectedMs);
+    expect(parsed.mediaItem?.chapters).toEqual([
+      {
+        chapterType: 'chapter',
+        index: 0,
+        title: 'Intro',
+        startTime: 1_234,
+        endTime: 50_000,
+      },
+      {
+        chapterType: 'chapter',
+        index: 1,
+        title: 'Main',
+        startTime: 50_000,
+        endTime: expectedMs,
+      },
+    ]);
+  });
+
+  it('floors episode duration', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'getRawItem').mockResolvedValue(
+      Result.success({
+        Id: 'ep-1',
+        Name: 'Pilot',
+        Type: 'Episode',
+        RunTimeTicks: fractionalTicks,
+        MediaSources: baseMediaSources,
+      } as never),
+    );
+
+    const result = await client.getEpisode('ep-1');
+    expect(result.isSuccess()).toBe(true);
+    expect(result.get().duration).toBe(expectedMs);
+    expect(result.get().mediaItem?.duration).toBe(expectedMs);
+  });
+
+  it('floors music track duration', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'getRawItem').mockResolvedValue(
+      Result.success({
+        Id: 'track-1',
+        Name: 'Song',
+        Type: 'Audio',
+        RunTimeTicks: fractionalTicks,
+        MediaSources: [
+          {
+            Id: 'source-1',
+            Path: '/media/song.flac',
+            RunTimeTicks: fractionalTicks,
+            MediaStreams: [
+              {
+                Type: 'Audio',
+                Index: 0,
+                Codec: 'flac',
+                IsExternal: false,
+              },
+            ],
+          },
+        ],
+      } as never),
+    );
+
+    const result = await client.getMusicTrack('track-1');
+    expect(result.isSuccess()).toBe(true);
+    expect(result.get().duration).toBe(expectedMs);
+  });
+
+  it('floors music video and other video durations', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'doTypeCheckedGet' as never).mockImplementation(((
+      _path: string,
+      _schema: unknown,
+      config: { params: Record<string, unknown> },
+    ) => {
+      const type = config.params['includeItemTypes'];
+      const start = (config.params['startIndex'] as number | undefined) ?? 0;
+      const limit = (config.params['limit'] as number | undefined) ?? 50;
+      const items = [
+        {
+          Id: 'vid-1',
+          Name: 'Clip',
+          Type: type,
+          RunTimeTicks: fractionalTicks,
+          MediaSources: baseMediaSources,
+        },
+      ];
+      return Promise.resolve(
+        Result.success({
+          Items: items.slice(start, start + limit),
+          TotalRecordCount: items.length,
+          StartIndex: start,
+        }),
+      );
+    }) as never);
+
+    const musicVideos = await collect(
+      client.getMusicVideoLibraryContents('lib-mv'),
+    );
+    const otherVideos = await collect(
+      client.getOtherVideoLibraryContents('lib-ov'),
+    );
+
+    expect(musicVideos).toHaveLength(1);
+    expect(musicVideos[0]?.duration).toBe(expectedMs);
+    expect(otherVideos).toHaveLength(1);
+    expect(otherVideos[0]?.duration).toBe(expectedMs);
+  });
+});
+
+describe('JellyfinApiClient other video metadata', () => {
+  it('maps Overview to summary', async () => {
+    const client = makeMinimalJellyfinClient();
+    const video = JellyfinItem.parse({
+      ...movieWithExternalSubtitles,
+      Id: 'other-video-1',
+      Name: 'Filler Clip',
+      Type: 'Video',
+      Overview: 'A Jellyfin overview',
+    });
+
+    vi.spyOn(client, 'doTypeCheckedGet' as never).mockImplementation(((
+      _path: string,
+      _schema: unknown,
+      config: { params: Record<string, unknown> },
+    ) => {
+      const startIndex =
+        (config.params['startIndex'] as number | undefined) ?? 0;
+      const limit = (config.params['limit'] as number | undefined) ?? 50;
+      // The count request asks for limit 0; pagination then fetches 0..totalPages.
+      const items = limit > 0 && startIndex === 0 ? [video] : [];
+      return Promise.resolve(
+        Result.success({
+          Items: items,
+          TotalRecordCount: 1,
+          StartIndex: startIndex,
+        }),
+      );
+    }) as never);
+
+    const videos = await collect(
+      client.getOtherVideoLibraryContents('library-1'),
+    );
+
+    expect(videos).toHaveLength(1);
+    expect(videos[0]?.summary).toBe('A Jellyfin overview');
+  });
+});
+
+describe('JellyfinApiClient search metadata', () => {
+  it('maps movie countries and ratings from the real /Items response', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'getRawItem').mockResolvedValue(
+      Result.success(movieWithExternalSubtitles as never),
+    );
+
+    const result = await client.getMovie(ITEM_ID);
+
+    expect(result.isSuccess()).toBe(true);
+    expect(result.get()).toMatchObject({
+      countries: [{ name: 'United States of America' }],
+      collections: [],
+      audienceRating: 6.428,
+      criticRating: 85,
+    });
+  });
+
+  it('maps show countries and ratings', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'getRawItem').mockResolvedValue(
+      Result.success({
+        Id: 'series-1',
+        Name: 'Series One',
+        Type: 'Series',
+        ProductionLocations: ['United Kingdom', 'Ireland'],
+        CommunityRating: 8.1,
+        CriticRating: 92,
+      } as never),
+    );
+
+    const result = await client.getShow('series-1');
+
+    expect(result.isSuccess()).toBe(true);
+    expect(result.get()).toMatchObject({
+      countries: [{ name: 'United Kingdom' }, { name: 'Ireland' }],
+      collections: [],
+      audienceRating: 8.1,
+      criticRating: 92,
+    });
+  });
+
+  it('maps a show without search metadata to empty values', async () => {
+    const client = makeMinimalJellyfinClient();
+    vi.spyOn(client, 'getRawItem').mockResolvedValue(
+      Result.success({
+        Id: 'series-2',
+        Name: 'Series Two',
+        Type: 'Series',
+      } as never),
+    );
+
+    const result = await client.getShow('series-2');
+
+    expect(result.isSuccess()).toBe(true);
+    expect(result.get()).toMatchObject({
+      countries: [],
+      collections: [],
+      audienceRating: null,
+      criticRating: null,
+    });
   });
 });

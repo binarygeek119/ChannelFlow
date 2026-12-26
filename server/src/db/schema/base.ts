@@ -111,7 +111,7 @@ export type ChannelWatermark = z.infer<typeof ChannelWatermarkSchema>;
 export const ChannelOfflineSettingsSchema = z.object({
   picture: z.string().optional(),
   soundtrack: z.string().optional(),
-  mode: z.enum(['pic', 'clip']).catch('clip'),
+  mode: z.enum(['pic', 'clip']).catch('pic'),
 });
 
 export type ChannelOfflineSettings = z.infer<
@@ -124,6 +124,10 @@ export type MediaSourceName = Tag<string, 'mediaSourceName'>;
 // .github/scripts/pr-policy.cjs matches this name to detect new media sources.
 // Update it if you rename this constant.
 export const MediaSourceTypes = ['plex', 'jellyfin', 'emby', 'local'] as const;
+export const ProgramSourceTypes = [
+  ...MediaSourceTypes,
+  'remote_stream',
+] as const;
 export const MediaLibraryTypes = [
   'movies',
   'shows',
@@ -133,16 +137,19 @@ export const MediaLibraryTypes = [
 ] as const;
 
 export type MediaSourceType = TupleToUnion<typeof MediaSourceTypes>;
-type MediaSourceMap = {
-  [k in Capitalize<(typeof MediaSourceTypes)[number]>]: Uncapitalize<k>;
-};
+export type ProgramSourceType = TupleToUnion<typeof ProgramSourceTypes>;
 
-export const MediaSourceType: MediaSourceMap = {
+export const MediaSourceType = {
   Plex: 'plex',
   Jellyfin: 'jellyfin',
   Emby: 'emby',
   Local: 'local',
-} as const;
+} as const satisfies Record<string, MediaSourceType>;
+
+export const ProgramSourceType = {
+  ...MediaSourceType,
+  RemoteStream: 'remote_stream',
+} as const satisfies Record<string, ProgramSourceType>;
 
 export const ProgramStates = ['ok', 'missing'] as const;
 

@@ -10,7 +10,6 @@ import {
 import {
   slotHasFiller,
   slotIsLinkable,
-  type BaseMovieProgrammingSlot,
   type BaseShowProgrammingSlot,
   type BaseSlot,
   type FillerProgrammingSlot,
@@ -51,7 +50,12 @@ import { match, P } from 'ts-pattern';
 import { v4 } from 'uuid';
 import type { ProgramWithRelationsOrm } from '../../db/schema/derivedTypes.ts';
 import type { Nullable } from '../../types/util.ts';
-import { isNonEmptyArray, retrySimple } from '../../util/index.ts';
+import {
+  isDefined,
+  isNonEmptyArray,
+  retrySimple,
+  zipWithIndex,
+} from '../../util/index.ts';
 import { LoggerFactory } from '../../util/logging/LoggerFactory.ts';
 import { FlexProgramIterator } from './FlexProgramIterator.ts';
 import {
@@ -80,9 +84,18 @@ import {
   ContentProgramShuffleIterator,
   CustomProgramShuffleIterator,
   ProgramShuffleIteratorImpl,
+  type ShuffleOptions,
 } from './ShuffleProgramIterator.ts';
 import type { SlotImpl } from './SlotImpl.ts';
-import { StaticProgramIterator } from './StaticProgramIterator.ts';
+import type {
+  PeriodPlays,
+  ProgramIteratorSnapshot,
+  SlotIteratorState,
+} from './slotIteratorState.ts';
+import {
+  EmptyProgramIterator,
+  StaticProgramIterator,
+} from './StaticProgramIterator.ts';
 import { WeightedFillerProgramIterator } from './WeightedFillerProgramIterator.ts';
 
 const logger = LoggerFactory.child({
@@ -92,14 +105,15 @@ const logger = LoggerFactory.child({
 
 type ProgramMapping = {
   content: Record<ContentSlotId, SlotSchedulerProgram[]>;
-  custom: Record<`custom-show.${string}`, SlotSchedulerProgram[]>;
+  custom: Record<`custom-show.${string}`, CustomShowSlotProgram[]>;
   filler: Record<`filler.${string}`, SlotSchedulerProgram[]>;
   smartCollection: Record<`smart-collection.${string}`, SlotSchedulerProgram[]>;
+  missingRedirectChannelIds?: ReadonlySet<string>;
 };
 
 export type CustomShowContext = {
   customShowId: string;
-  index: number; // TODO: support multiple indices
+  index: number;
 };
 
 export type SlotSchedulerProgram = ProgramWithRelationsOrm & {
@@ -108,12 +122,83 @@ export type SlotSchedulerProgram = ProgramWithRelationsOrm & {
   parentSmartCollections: string[];
 };
 
-type ContentSlotId =
-  | 'movie'
-  | 'music_video'
-  | 'other_video'
-  | `show.${string}`
-  | `artist.${string}`;
+// One copy of a program in a playlist. `customShowOccurrence` counts earlier
+// copies of the same program, so it survives edits that shift `index`.
+export type CustomShowSlotProgram = SlotSchedulerProgram & {
+  customShowIndex: number;
+  customShowOccurrence: number;
+};
+
+// Snapshot key for a playlist copy. The first copy keeps the bare program ID,
+// so playlists without repeats store the same keys as content iterators.
+export function customShowEntryKey(
+  programId: string,
+  occurrence: number,
+): string {
+  return occurrence === 0 ? programId : `${programId}:${occurrence}`;
+}
+
+export function customShowProgramKey(program: CustomShowSlotProgram): string {
+  return customShowEntryKey(program.uuid, program.customShowOccurrence);
+}
+
+export function isCustomShowSlotProgram(
+  program: SlotSchedulerProgram,
+): program is CustomShowSlotProgram {
+  return (
+    'customShowIndex' in program &&
+    typeof program.customShowIndex === 'number' &&
+    'customShowOccurrence' in program &&
+    typeof program.customShowOccurrence === 'number'
+  );
+}
+
+// Every copy of `program` in the playlist, in playlist order.
+function customShowCopies(
+  program: SlotSchedulerProgram,
+  customShowId: string,
+): CustomShowSlotProgram[] {
+  return sortBy(
+    uniqBy(
+      program.parentCustomShows.filter(
+        (cs) => cs.customShowId === customShowId,
+      ),
+      (cs) => cs.index,
+    ),
+    (cs) => cs.index,
+  ).map((cs, occurrence) => ({
+    ...program,
+    customShowIndex: cs.index,
+    customShowOccurrence: occurrence,
+  }));
+}
+
+export function expandCustomShowPrograms(
+  programs: SlotSchedulerProgram[],
+  customShowId: string,
+): CustomShowSlotProgram[] {
+  if (programs.every(isCustomShowSlotProgram)) {
+    return programs;
+  }
+
+  const seen = new Set<string>();
+  const expanded: CustomShowSlotProgram[] = [];
+  for (const program of programs) {
+    const copies = isCustomShowSlotProgram(program)
+      ? [program]
+      : customShowCopies(program, customShowId);
+    for (const copy of copies) {
+      const key = customShowProgramKey(copy);
+      if (!seen.has(key)) {
+        seen.add(key);
+        expanded.push(copy);
+      }
+    }
+  }
+  return expanded;
+}
+
+type ContentSlotId = `show.${string}` | `artist.${string}`;
 
 export type SlotId =
   | ContentSlotId
@@ -141,8 +226,9 @@ export function deduplicatePrograms(
       existing.parentFillerLists = uniq(
         existing.parentFillerLists.concat(program.parentFillerLists),
       );
-      existing.parentCustomShows = uniq(
+      existing.parentCustomShows = uniqBy(
         existing.parentCustomShows.concat(program.parentCustomShows),
+        (cs) => `${cs.customShowId}:${cs.index}`,
       );
       existing.parentSmartCollections = uniq(
         existing.parentSmartCollections.concat(program.parentSmartCollections),
@@ -185,16 +271,13 @@ export function partitionSchedulablePrograms(programs: SlotSchedulerProgram[]) {
  */
 export function createProgramMap(
   programs: SlotSchedulerProgram[],
+  missingRedirectChannelIds?: ReadonlySet<string>,
 ): ProgramMapping {
   return reduce(
     programs,
     (acc, program) => {
       const id = match(program)
         .returnType<Nullable<ContentSlotId>>()
-        .with(
-          { type: P.union('movie', 'music_video', 'other_video') },
-          () => 'movie',
-        )
         .with(
           { type: 'episode', show: { uuid: P.when(isNonEmptyString) } },
           (ep) => `show.${ep.show.uuid}`,
@@ -215,10 +298,12 @@ export function createProgramMap(
         acc.content[id] = existing;
       }
 
-      for (const customShow of program.parentCustomShows) {
-        const id = `custom-show.${customShow.customShowId}` as const;
+      for (const customShowId of uniq(
+        program.parentCustomShows.map((cs) => cs.customShowId),
+      )) {
+        const id = `custom-show.${customShowId}` as const;
         const existing = acc.custom[id] ?? [];
-        existing.push(program);
+        existing.push(...customShowCopies(program, customShowId));
         acc.custom[id] = existing;
       }
 
@@ -244,6 +329,7 @@ export function createProgramMap(
       custom: {},
       filler: {},
       smartCollection: {},
+      missingRedirectChannelIds,
     } as unknown as ProgramMapping,
   );
 }
@@ -267,29 +353,32 @@ export function createFillerIterators(
   > = {};
 
   for (const fillerDef of slotFiller) {
-    const fakeSlot = match(fillerDef.fillerOrder)
-      .returnType<FillerProgrammingSlot>()
-      .with('uniform', () => ({
-        id: v4(), // New id for virtual slot
-        type: 'filler',
-        order: 'uniform',
-        decayFactor: 0.5,
-        recoveryFactor: 0.05,
-        durationWeighting: 'linear',
-        fillerListId: fillerDef.fillerListId,
-      }))
-      .with(P.union('shuffle_prefer_long', 'shuffle_prefer_short'), (order) => {
-        return {
+    let fakeSlot: FillerProgrammingSlot;
+    switch (fillerDef.fillerOrder) {
+      case 'uniform':
+        fakeSlot = {
+          id: v4(), // New id for virtual slot
+          type: 'filler',
+          order: 'uniform',
+          decayFactor: 0.5,
+          recoveryFactor: 0.05,
+          durationWeighting: 'linear',
+          fillerListId: fillerDef.fillerListId,
+        };
+        break;
+      case 'shuffle_prefer_long':
+      case 'shuffle_prefer_short':
+        fakeSlot = {
           id: v4(),
           type: 'filler',
           fillerListId: fillerDef.fillerListId,
-          order,
+          order: fillerDef.fillerOrder,
           decayFactor: 0.5,
           durationWeighting: 'linear',
           recoveryFactor: 0.05,
-        } satisfies FillerProgrammingSlot;
-      })
-      .exhaustive();
+        };
+        break;
+    }
 
     const iteratorKey = slotIteratorKey(fakeSlot);
     const slotId = `filler.${fillerDef.fillerListId}` satisfies SlotId;
@@ -376,6 +465,8 @@ export function createSlotProgramIterator(
   slot: BaseSlot,
   programBySlotType: ProgramMapping,
   random: Random,
+  resume?: ProgramIteratorSnapshot,
+  shuffle?: ShuffleOptions,
 ): ProgramIterator {
   return match(slot)
     .with(
@@ -387,6 +478,9 @@ export function createSlotProgramIterator(
         }),
     )
     .with({ type: 'redirect' }, (slot) => {
+      if (programBySlotType.missingRedirectChannelIds?.has(slot.channelId)) {
+        return new EmptyProgramIterator();
+      }
       return new StaticProgramIterator({
         type: 'redirect',
         channel: slot.channelId,
@@ -398,7 +492,12 @@ export function createSlotProgramIterator(
     .with({ type: 'custom-show', order: 'next' }, (slot) => {
       const programs =
         programBySlotType.custom[customShowSlotId(slot.customShowId)] ?? [];
-      return new CustomProgramOrderedIterator(slot.customShowId, programs);
+      return new CustomProgramOrderedIterator(
+        slot.customShowId,
+        programs,
+        true,
+        resume,
+      );
     })
     .with(
       { type: 'custom-show', order: 'shuffle' },
@@ -407,18 +506,24 @@ export function createSlotProgramIterator(
           slot.customShowId,
           programBySlotType.custom[customShowSlotId(slot.customShowId)] ?? [],
           random,
+          resume,
+          shuffle,
         ),
     )
     .with({ type: 'custom-show', order: 'ordered_shuffle' }, (slot) => {
       const programs =
         programBySlotType.custom[`custom-show.${slot.customShowId}` as const] ??
         [];
-      return new CustomProgramChunkedShuffle(slot.customShowId, programs);
+      return new CustomProgramChunkedShuffle(
+        slot.customShowId,
+        programs,
+        random,
+        true,
+        resume,
+      );
     })
     .with({ type: 'custom-show' }, (slot) => {
-      throw new Error(
-        `Invalid ordering type for custom show slot: ${slot.order}`,
-      );
+      throw new Error(`Invalid ordering type for playlist slot: ${slot.order}`);
     })
     .with(
       {
@@ -450,14 +555,9 @@ export function createSlotProgramIterator(
       }
       return createFillerShuffleIterator(programs, slot.fillerListId, random);
     })
-    .with({ type: P.union('movie', 'show') }, (slot) => {
-      const slotId = match(slot)
-        .returnType<ContentSlotId>()
-        .with({ type: 'movie' }, () => 'movie')
-        .with({ type: 'show' }, (show) => `show.${show.showId}`)
-        .exhaustive();
-      return getContentProgramIterator(programBySlotType, slotId, slot, random);
-    })
+    .with({ type: 'show' }, (slot) =>
+      getShowProgramIterator(programBySlotType, slot, random, resume, shuffle),
+    )
     .with({ type: 'smart-collection' }, (slot) => {
       const programs =
         programBySlotType.smartCollection[
@@ -471,14 +571,22 @@ export function createSlotProgramIterator(
             programs,
             getProgramOrderer(slot.order),
             slot.direction === 'asc',
+            resume,
           );
         case 'shuffle':
-          return new ContentProgramShuffleIterator(programs, random);
+          return new ContentProgramShuffleIterator(
+            programs,
+            random,
+            resume,
+            shuffle,
+          );
         case 'ordered_shuffle':
           return new ContentProgramChunkedShuffle(
             programs,
             getProgramOrderer('next'),
+            random,
             slot.direction === 'asc',
+            resume,
           );
       }
     })
@@ -488,9 +596,16 @@ export function createSlotProgramIterator(
 export type SlotIteratorResult = {
   iterators: Map<string, ProgramIterator>;
   resetPeriodCallbacks: (() => void)[];
+  // Where each iterator left off, for the next build to resume from.
+  snapshotIterators: () => SlotIteratorResumeState;
 };
 
 type GroupClassification = 'all-rerun' | 'all-continue' | 'mixed';
+
+type SlotIteratorResumeState = Pick<
+  SlotIteratorState,
+  'iterators' | 'rerunPlays' | 'periodPlays'
+>;
 
 /**
  * Ensures every slot in the array has a unique `id`. If duplicate IDs are
@@ -512,15 +627,14 @@ export function deduplicateSlotIds<T extends BaseSlot>(slots: T[]): T[] {
   return slots;
 }
 
-export function createSlotIterators(
-  slots: BaseSlot[],
-  programBySlotType: ProgramMapping,
-  random: Random,
-): SlotIteratorResult {
-  const result = new Map<string, ProgramIterator>();
-  const resetPeriodCallbacks: (() => void)[] = [];
+type IterationGroupInfo = {
+  groupClassification: Map<string, GroupClassification>;
+  rerunGroupMeta: Map<string, { count: number }>;
+};
 
-  // Phase 1: Classify each group by its mix of linkMode values.
+// Sorts each link group by its mix of linkMode values, and counts the slots
+// in each all-rerun group.
+function classifyIterationGroups(slots: BaseSlot[]): IterationGroupInfo {
   const groupModes = new Map<string, Set<string>>();
   const rerunGroupMeta = new Map<string, { count: number }>();
 
@@ -558,24 +672,122 @@ export function createSlotIterators(
     }
   }
 
-  // Phase 2: Build iterators per group classification.
-  const groupIterators = new Map<string, ProgramIterator>();
-  const groupRecorders = new Map<string, RecordingProgramIterator>();
+  return { groupClassification, rerunGroupMeta };
+}
 
-  const getOrCreateRecorder = (
-    group: string,
-    slot: BaseSlot,
-  ): RecordingProgramIterator => {
-    const existing = groupRecorders.get(group);
-    if (existing) return existing;
-    const base = createSlotProgramIterator(slot, programBySlotType, random);
-    const recorder = new RecordingProgramIterator(base);
-    groupRecorders.set(group, recorder);
-    resetPeriodCallbacks.push(() => recorder.resetPeriod());
-    return recorder;
+/**
+ * The iterator key `createSlotIterators` gives each slot, in slot order.
+ * Slots that share an iterator share a key.
+ */
+export function assignIteratorKeys(slots: BaseSlot[]): string[] {
+  const { groupClassification } = classifyIterationGroups(slots);
+  return slots.map((slot, slotIndex) => {
+    const group = slotIsLinkable(slot) ? slot.iterationGroup : undefined;
+    if (!group) {
+      return `slot:${slotIndex}`;
+    }
+    switch (groupClassification.get(group)) {
+      case 'all-continue':
+        return `group:${group}::${slotIteratorKey(slot)}`;
+      case 'all-rerun':
+      case 'mixed':
+      case undefined:
+        return `group:${group}`;
+    }
+  });
+}
+
+// Only content iterators sit in link groups, so a recording never holds flex
+// or a redirect. A playlist copy is stored under its iterator key, so a
+// repeated program restores as the same copy.
+function recordedProgramId(
+  recorder: RecordingProgramIterator,
+  program: CondensedChannelProgram,
+): string | undefined {
+  switch (program.type) {
+    case 'content':
+    case 'filler':
+      return program.id;
+    case 'custom':
+      return recorder.programKey(program) ?? program.id;
+    case 'redirect':
+    case 'flex':
+      return;
+  }
+}
+
+export function createSlotIterators(
+  slots: BaseSlot[],
+  programBySlotType: ProgramMapping,
+  random: Random,
+  resumeFrom: SlotIteratorResumeState = { iterators: {} },
+  shuffle?: ShuffleOptions,
+): SlotIteratorResult {
+  const result = new Map<string, ProgramIterator>();
+  const resetPeriodCallbacks: (() => void)[] = [];
+
+  // Every base iterator gets a key from its slot's position or its link
+  // group. Slot IDs would not work, because duplicate IDs are replaced with
+  // random ones on every build.
+  const keyedIterators = new Map<string, ProgramIterator>();
+  const rerunIterators = new Map<string, RerunProgramIterator>();
+  const createKeyedIterator = (key: string, slot: BaseSlot) => {
+    const iterator = createSlotProgramIterator(
+      slot,
+      programBySlotType,
+      random,
+      resumeFrom.iterators[key],
+      shuffle,
+    );
+    keyedIterators.set(key, iterator);
+    return iterator;
   };
 
-  for (const slot of slots) {
+  // Phase 1: Classify each group by its mix of linkMode values.
+  const { groupClassification, rerunGroupMeta } =
+    classifyIterationGroups(slots);
+
+  // Phase 2: Build iterators per group classification.
+  const groupIterators = new Map<string, ProgramIterator>();
+  const groupRecorders = new Map<
+    string,
+    {
+      recorder: RecordingProgramIterator;
+      replays: ReplayProgramIterator[];
+      // Where each stored ID landed in the restored buffer.
+      restored: (number | undefined)[];
+    }
+  >();
+
+  const getOrCreateRecorder = (group: string, slot: BaseSlot) => {
+    const existing = groupRecorders.get(group);
+    if (existing) return existing;
+    const key = `group:${group}`;
+    const base = createKeyedIterator(key, slot);
+    const recorder = new RecordingProgramIterator(base);
+    const restored = recorder.restorePeriod(
+      resumeFrom.periodPlays?.[key]?.programIds ?? [],
+    );
+    const entry = { recorder, replays: [], restored };
+    groupRecorders.set(group, entry);
+    resetPeriodCallbacks.push(() => recorder.resetPeriod());
+    return entry;
+  };
+
+  // A stored cursor counts stored IDs. Programs that have left the library
+  // drop out of the buffer, so the cursor moves back past them.
+  const restoredCursor = (
+    group: string,
+    restored: (number | undefined)[],
+    replayIndex: number,
+  ) => {
+    const cursor =
+      resumeFrom.periodPlays?.[`group:${group}`]?.replayCursors[replayIndex] ??
+      0;
+    return restored.slice(0, cursor).filter(isDefined).length;
+  };
+
+  for (const [slot, slotIndex] of zipWithIndex(slots)) {
     const linkable = slotIsLinkable(slot) ? slot : undefined;
     const slotId = linkable?.id;
     const group = linkable?.iterationGroup;
@@ -583,7 +795,7 @@ export function createSlotIterators(
 
     const iterator = (() => {
       if (!group) {
-        return createSlotProgramIterator(slot, programBySlotType, random);
+        return createKeyedIterator(`slot:${slotIndex}`, slot);
       }
 
       const classification = groupClassification.get(group);
@@ -593,16 +805,18 @@ export function createSlotIterators(
         const existing = groupIterators.get(group);
         if (existing) return existing;
 
-        const baseIterator = createSlotProgramIterator(
-          slot,
-          programBySlotType,
-          random,
-        );
+        const key = `group:${group}`;
+        const baseIterator = createKeyedIterator(key, slot);
         const meta = rerunGroupMeta.get(group);
         if (!meta) {
           throw new Error(`Missing rerun group metadata for group ${group}`);
         }
-        const newIterator = new RerunProgramIterator(baseIterator, meta.count);
+        const newIterator = new RerunProgramIterator(
+          baseIterator,
+          meta.count,
+          resumeFrom.rerunPlays?.[key],
+        );
+        rerunIterators.set(key, newIterator);
         groupIterators.set(group, newIterator);
         return newIterator;
       }
@@ -613,26 +827,27 @@ export function createSlotIterators(
         const compositeKey = `${group}::${contentKey}`;
         const existing = groupIterators.get(compositeKey);
         if (existing) return existing;
-        const newIterator = createSlotProgramIterator(
-          slot,
-          programBySlotType,
-          random,
-        );
+        const newIterator = createKeyedIterator(`group:${compositeKey}`, slot);
         groupIterators.set(compositeKey, newIterator);
         return newIterator;
       }
 
       // Mixed group: continue slots get a RecordingProgramIterator,
       // rerun slots get a ReplayProgramIterator.
-      const recorder = getOrCreateRecorder(group, slot);
+      const entry = getOrCreateRecorder(group, slot);
 
       if (mode === 'continue') {
-        return recorder;
+        return entry.recorder;
       }
 
       // mode === 'rerun'
       const overflowMode = linkable?.rerunOverflow ?? 'flex';
-      const replay = new ReplayProgramIterator(recorder, overflowMode);
+      const replay = new ReplayProgramIterator(
+        entry.recorder,
+        overflowMode,
+        restoredCursor(group, entry.restored, entry.replays.length),
+      );
+      entry.replays.push(replay);
       resetPeriodCallbacks.push(() => replay.resetPeriod());
       return replay;
     })();
@@ -642,7 +857,51 @@ export function createSlotIterators(
     }
   }
 
-  return { iterators: result, resetPeriodCallbacks };
+  const snapshotIterators = (): SlotIteratorResumeState => {
+    const iterators: SlotIteratorState['iterators'] = {};
+    for (const [key, iterator] of keyedIterators) {
+      const snapshot = iterator.snapshot?.();
+      if (snapshot) {
+        iterators[key] = snapshot;
+      }
+    }
+
+    const rerunPlays: Record<string, number> = {};
+    for (const [key, iterator] of rerunIterators) {
+      if (iterator.consumedCount > 0) {
+        rerunPlays[key] = iterator.consumedCount;
+      }
+    }
+
+    // Programs every rerun slot has replayed are never read again, so only
+    // the rest is stored.
+    const periodPlays: Record<string, PeriodPlays> = {};
+    for (const [group, { recorder, replays }] of groupRecorders) {
+      const cursors = replays.map((replay) => replay.replayCursor);
+      const replayed = Math.min(...cursors);
+      const [first, ...rest] = recorder.periodBuffer
+        .slice(replayed)
+        .flatMap((program) => {
+          const programId = recordedProgramId(recorder, program);
+          return programId ? [programId] : [];
+        });
+      if (first === undefined) {
+        continue;
+      }
+      periodPlays[`group:${group}`] = {
+        programIds: [first, ...rest],
+        replayCursors: cursors.map((cursor) => cursor - replayed),
+      };
+    }
+
+    return {
+      iterators,
+      ...(isEmpty(rerunPlays) ? {} : { rerunPlays }),
+      ...(isEmpty(periodPlays) ? {} : { periodPlays }),
+    };
+  };
+
+  return { iterators: result, resetPeriodCallbacks, snapshotIterators };
 }
 
 export function getFillerIteratorsForSlot(
@@ -686,30 +945,29 @@ export function getFillerIteratorsForSlot(
   return out;
 }
 
-function getContentProgramIterator(
+function getShowProgramIterator(
   programBySlotType: ProgramMapping,
-  contentSlotId: ContentSlotId,
-  slot: BaseMovieProgrammingSlot | BaseShowProgrammingSlot,
+  slot: BaseShowProgrammingSlot,
   random: Random,
+  resume?: ProgramIteratorSnapshot,
+  shuffle?: ShuffleOptions,
 ) {
   let programs = uniqBy(
-    programBySlotType.content[contentSlotId] ?? [],
+    programBySlotType.content[`show.${slot.showId}`] ?? [],
     (p) => p.uuid,
   );
 
-  if (slot.type === 'show') {
-    if (slot.seasonFilter.length > 0) {
-      programs = programs.filter((program) => {
-        const season = program.season?.index ?? program.seasonNumber;
-        return !isNil(season) && slot.seasonFilter.includes(season);
-      });
-    }
-    if (slot.seasonExcludeFilter?.length > 0) {
-      programs = programs.filter((program) => {
-        const season = program.season?.index ?? program.seasonNumber;
-        return isNil(season) || !slot.seasonExcludeFilter.includes(season);
-      });
-    }
+  if (slot.seasonFilter.length > 0) {
+    programs = programs.filter((program) => {
+      const season = program.season?.index ?? program.seasonNumber;
+      return !isNil(season) && slot.seasonFilter.includes(season);
+    });
+  }
+  if (slot.seasonExcludeFilter?.length > 0) {
+    programs = programs.filter((program) => {
+      const season = program.season?.index ?? program.seasonNumber;
+      return isNil(season) || !slot.seasonExcludeFilter.includes(season);
+    });
   }
 
   switch (slot.order) {
@@ -720,14 +978,22 @@ function getContentProgramIterator(
         programs,
         getProgramOrderer(slot.order),
         slot.direction === 'asc',
+        resume,
       );
     case 'shuffle':
-      return new ContentProgramShuffleIterator(programs, random);
+      return new ContentProgramShuffleIterator(
+        programs,
+        random,
+        resume,
+        shuffle,
+      );
     case 'ordered_shuffle':
       return new ContentProgramChunkedShuffle(
         programs,
         getProgramOrderer('next'),
+        random,
         slot.direction === 'asc',
+        resume,
       );
   }
 }
@@ -740,7 +1006,6 @@ type SlotWithOrdering = StrictExtract<BaseSlot, { type: SlotTypeWithOrdering }>;
 export type SlotOrder = SlotWithOrdering['order'];
 
 export type SlotIteratorKey =
-  | `movie_${SlotOrder}`
   | `tv_${string}_${SlotOrder}`
   | `redirect_${string}`
   | `custom-show_${string}_${SlotOrder}`
@@ -945,26 +1210,6 @@ export class PaddedProgram {
     const fillerDur = sumBy(values(this.filler), (f) => f.duration);
     return programDur + fillerDur + this.padMs;
   }
-}
-
-export function createIndexByIdMap(
-  programs: SlotSchedulerProgram[],
-  customShowId: string,
-) {
-  return reduce(
-    programs,
-    (acc, program) => {
-      const cs = program.parentCustomShows.find(
-        (cs) => cs.customShowId === customShowId,
-      );
-      if (!cs) {
-        return acc;
-      }
-      acc[program.uuid] = cs.index;
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
 }
 
 // Programs a mid-roll break can split into segments.

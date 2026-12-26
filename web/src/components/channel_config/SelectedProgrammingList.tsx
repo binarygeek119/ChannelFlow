@@ -1,3 +1,4 @@
+import { shellHeaderHeightCss } from '@/components/ui/patterns/AppShell';
 import { useMediaSources } from '@/hooks/settingsHooks.ts';
 import { useKnownMedia } from '@/store/programmingSelector/selectors.ts';
 import type {
@@ -160,6 +161,8 @@ export default function SelectedProgrammingList({
         return `${item.type}.${item.mediaSource.id}.${item.id}`;
       case 'custom-show':
         return `custom_${item.customShowId}_${index}`;
+      case 'remote_stream':
+        return `remote_${item.id}_${index}`;
     }
   };
 
@@ -178,6 +181,26 @@ export default function SelectedProgrammingList({
             mediaSourcesById={mediaSourcesById}
           />
         );
+      case 'remote_stream':
+        return (
+          <ListItem
+            divider={props.index !== 0}
+            sx={{ px: 1 }}
+            dense
+            key={`remote_${selected.id}_${props.index}`}
+            style={props.style}
+          >
+            <ListItemText
+              primary={selected.program.title}
+              secondary={`${selected.program.provider} (${selected.program.durationBehavior})`}
+            />
+            <ListItemIcon sx={{ minWidth: 40 }}>
+              <IconButton onClick={() => removeSelectedMedia([selected])}>
+                <RemoveIcon />
+              </IconButton>
+            </ListItemIcon>
+          </ListItem>
+        );
       case 'custom-show': {
         const customShow = customShowById[selected.customShowId];
         return (
@@ -190,7 +213,7 @@ export default function SelectedProgrammingList({
               style={props.style}
             >
               <ListItemText
-                primary={t`Custom Show - ${customShow.name}`}
+                primary={t`Playlist - ${customShow.name}`}
                 secondary={
                   <Plural
                     value={customShow.contentCount}
@@ -234,7 +257,7 @@ export default function SelectedProgrammingList({
         <Paper
           sx={{
             position: 'fixed',
-            top: 64,
+            top: (theme) => shellHeaderHeightCss(theme.sizes.shellBarHeight),
             right: open ? drawerWidth : 0,
             mt: 1,
             zIndex: 10,

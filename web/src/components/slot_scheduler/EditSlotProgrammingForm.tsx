@@ -7,8 +7,15 @@ import {
   ProgramOptionTypes,
 } from '@/helpers/slotSchedulerUtil.ts';
 import { useLingui } from '@lingui/react/macro';
-import { FormControl, InputLabel, MenuItem, Select } from '@mui/material';
+import {
+  FormControl,
+  FormHelperText,
+  InputLabel,
+  MenuItem,
+  Select,
+} from '@mui/material';
 import { isNonEmptyString } from '@tunarr/shared/util';
+import { slotIsLinkable } from '@tunarr/types/api';
 import { filter, map } from 'lodash-es';
 import { useMemo } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -22,7 +29,6 @@ import { FillerListSlotProgrammingForm } from './FillerListSlotProgrammingForm.t
 import { RedirectProgrammingForm } from './RedirectProgrammingForm.tsx';
 import { ShowSearchSlotProgrammingForm } from './ShowSearchSlotProgrammingForm.tsx';
 import { SlotLinkingControl } from './SlotLinkingControl.tsx';
-import { SlotOrderFormControl } from './SlotOrderFormControl.tsx';
 import { SmartCollectionSlotProgrammingForm } from './SmartCollectionSlotProgrammingForm.tsx';
 
 type EditSlotProgramProps<SlotT extends { type: ProgramOptionType }> = {
@@ -73,7 +79,15 @@ export const EditSlotProgrammingForm = <
     }
 
     const slot = newSlotForType(value);
-    reset((prev) => ({ ...prev, ...slot }));
+    // Only an unlinked slot can change type. Clear the link fields that an old
+    // filler slot may still carry, or the new content would join that group.
+    reset((prev) => ({
+      ...prev,
+      iterationGroup: undefined,
+      linkMode: undefined,
+      rerunOverflow: undefined,
+      ...slot,
+    }));
   };
 
   return (
@@ -86,7 +100,7 @@ export const EditSlotProgrammingForm = <
           onChange={(e) =>
             handleTypeChange(e.target.value as ProgramOption['type'])
           }
-          disabled={isNonEmptyString(iterationGroup)}
+          disabled={slotIsLinkable(type) && isNonEmptyString(iterationGroup)}
         >
           {map(
             filter(ProgramOptionTypes, ({ value }) =>
@@ -94,23 +108,25 @@ export const EditSlotProgrammingForm = <
             ),
             ({ value, description }) => (
               <MenuItem key={value} value={value}>
-                {description}
+                {t(description)}
               </MenuItem>
             ),
           )}
           {onlyEmptyCustomShows && (
             <MenuItem value="custom-show" disabled>
-              {t`Custom Show (add programs to a custom show first)`}
+              {t`Playlist (add programs to a playlist first)`}
             </MenuItem>
           )}
         </Select>
+        <FormHelperText>
+          {t`To schedule movies, add them to a playlist and choose Playlist.`}
+        </FormHelperText>
       </FormControl>
       {type === 'custom-show' && <CustomShowSlotProgrammingForm />}
       {type === 'smart-collection' && <SmartCollectionSlotProgrammingForm />}
       {type === 'filler' && <FillerListSlotProgrammingForm />}
       {type === 'show' && <ShowSearchSlotProgrammingForm />}
       {type === 'redirect' && <RedirectProgrammingForm />}
-      {type === 'movie' && <SlotOrderFormControl />}
 
       <SlotLinkingControl
         allSlots={allSlots}

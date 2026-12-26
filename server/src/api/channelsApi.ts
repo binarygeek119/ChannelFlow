@@ -3,10 +3,16 @@ import {
   ormChannelToApiChannel,
 } from '@/db/converters/channelConverters.js';
 import { globalOptions } from '@/globals.js';
+import type { ChannelLineupLock } from '@/services/ChannelLineupLock.js';
 import { GlobalScheduler } from '@/services/Scheduler.js';
+import {
+  SlotCycleBoundaryService,
+  type ScheduleEditOutcome,
+} from '@/services/scheduling/SlotCycleBoundaryService.js';
 import { validateSlotGroups } from '@/services/scheduling/slotGroupValidator.js';
 import type { UpdateXmlTvTaskRequest } from '@/tasks/UpdateXmlTvTask.js';
 import { UpdateXmlTvTask } from '@/tasks/UpdateXmlTvTask.js';
+import { KEYS } from '@/types/inject.js';
 import { OpenDateTimeRange } from '@/types/OpenDateTimeRange.js';
 import type { RouterPluginAsyncCallback } from '@/types/serverType.js';
 import { deleteIfLocalAndCleared } from '@/util/iconUtil.js';
@@ -16,6 +22,8 @@ import { type ChannelSession, type CreateChannelRequest } from '@tunarr/types';
 import {
   BasicIdParamSchema,
   BasicPagingSchema,
+  BulkAssignFillersRequestSchema,
+  BulkAssignFillersResponseSchema,
   MaterializedSchedule,
   PagedResult,
   SlotScheduleWithPrograms,
@@ -32,17 +40,18 @@ import {
   ContentProgramTypeSchema,
   CreateChannelRequestSchema,
   MusicArtist,
-  SaveableChannelSchema,
   Show as ShowSchema,
   TerminalProgramSchema,
   TranscodeConfigSchema,
   TvGuideProgramSchema,
+  UpdateChannelProgrammingResponseSchema,
+  UpdateChannelRequestSchema,
 } from '@tunarr/types/schemas';
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration.js';
+import { eq } from 'drizzle-orm';
 import {
   head,
-  isEmpty,
   isNil,
   isNull,
   isUndefined,
@@ -63,12 +72,48 @@ import { sessionToApiSession } from '../db/converters/sessionConverter.ts';
 import { transcodeConfigOrmToDto } from '../db/converters/transcodeConfigConverters.ts';
 import type { ChannelAndLineup } from '../db/interfaces/IChannelDB.ts';
 import type { ChannelOrmWithRelations } from '../db/schema/derivedTypes.ts';
+import type { DrizzleDBAccess } from '../db/schema/index.ts';
+import { Program, ProgramType } from '../db/schema/Program.ts';
 import { findBadRequestError, unwrapError } from '../types/errors.ts';
 import { Result } from '../types/result.ts';
 import { PagingParams, TruthyQueryParam } from '../types/schemas.ts';
 import { GUIDE_PROGRAM_FIELDS_NOTE } from './guideApi.ts';
+import { validateStreamSelectionProfileId } from './streamSelectionApi.ts';
 
 dayjs.extend(duration);
+
+const FallbackProgramTypes: ReadonlySet<ProgramType> = new Set([
+  ProgramType.Movie,
+  ProgramType.Episode,
+  ProgramType.MusicVideo,
+  ProgramType.OtherVideo,
+]);
+
+/**
+ * Checks a fallback program assignment from a save request. Returns an error
+ * message if the program does not exist or is not a video. `null` (clear) and
+ * `undefined` (leave unchanged) are always valid.
+ */
+export async function validateFallbackProgramId(
+  drizzle: DrizzleDBAccess,
+  programId: string | null | undefined,
+): Promise<string | undefined> {
+  if (programId === null || programId === undefined) {
+    return;
+  }
+  const [program] = await drizzle
+    .select({ type: Program.type })
+    .from(Program)
+    .where(eq(Program.uuid, programId))
+    .limit(1);
+  if (!program) {
+    return `Program with ID ${programId} not found`;
+  }
+  if (!FallbackProgramTypes.has(program.type)) {
+    return `A channel fallback must be a video, but program ${programId} is a ${program.type}`;
+  }
+  return;
+}
 
 const ChannelLineupQuery = z.object({
   // `.optional()` must sit outside the pipe. Inside, it only lets `undefined`
@@ -164,22 +209,18 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
           return res.status(404).send();
         }
 
-        const [channelFillers, channelSubtitles] = await Promise.all([
+        const [channelFillers, fallbackProgram] = await Promise.all([
           req.serverCtx.fillerDB.getFillersFromChannel(req.params.id),
-          req.serverCtx.channelDB.getChannelSubtitlePreferences(req.params.id),
+          req.serverCtx.channelDB.getChannelFallbackPrograms(
+            channelAndLineup.channel.uuid,
+          ),
         ]);
 
         const sessions = req.serverCtx.sessionManager.getAllSessionsForChannel(
           channelAndLineup.channel.uuid,
         );
 
-        const apiChannel = dbChannelToApiChannel({
-          ...channelAndLineup,
-          channel: {
-            ...channelAndLineup.channel,
-            subtitlePreferences: channelSubtitles,
-          },
-        });
+        const apiChannel = dbChannelToApiChannel(channelAndLineup);
 
         const channelWithFillers = {
           ...apiChannel,
@@ -189,6 +230,7 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
             weight: cf.weight,
           })),
           sessions: sessions.map(sessionToApiSession),
+          fallbackProgramId: fallbackProgram?.uuid ?? null,
         };
         return res.send(channelWithFillers);
       } catch (err) {
@@ -232,6 +274,27 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
               error: `Transcode config with ID ${body.channel.transcodeConfigId} not found`,
             });
           }
+          const profileError = await validateStreamSelectionProfileId(
+            req.serverCtx.drizzleFactory(),
+            body.channel.streamSelectionProfileId,
+          );
+          if (profileError) {
+            return res.status(400).send({ error: profileError });
+          }
+          const fallbackError = await validateFallbackProgramId(
+            req.serverCtx.drizzleFactory(),
+            body.channel.fallbackProgramId,
+          );
+          if (fallbackError) {
+            return res.status(400).send({ error: fallbackError });
+          }
+          const assetError =
+            await req.serverCtx.channelAssetResolver.validateChannelAssets(
+              body.channel,
+            );
+          if (assetError) {
+            return res.status(400).send({ error: assetError });
+          }
           insertResult = await Result.attemptAsync(() =>
             req.serverCtx.channelDB.saveChannel(body.channel),
           );
@@ -250,7 +313,15 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         .catch((err) => logger.error(err, 'Error regenerating guide'));
       await req.serverCtx.m3uService.regenerateCache();
 
-      return res.status(201).send(dbChannelToApiChannel(inserted));
+      const fallbackProgram =
+        await req.serverCtx.channelDB.getChannelFallbackPrograms(
+          inserted.channel.uuid,
+        );
+
+      return res.status(201).send({
+        ...dbChannelToApiChannel(inserted),
+        fallbackProgramId: fallbackProgram?.uuid ?? null,
+      });
     },
   );
 
@@ -258,7 +329,7 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
     '/channels/:id',
     {
       schema: {
-        body: SaveableChannelSchema,
+        body: UpdateChannelRequestSchema,
         tags: ['Channels'],
         params: z.object({ id: z.string() }),
         response: {
@@ -294,6 +365,30 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
           });
         }
 
+        const profileError = await validateStreamSelectionProfileId(
+          req.serverCtx.drizzleFactory(),
+          req.body.streamSelectionProfileId,
+        );
+        if (profileError) {
+          return res.status(400).send({ error: profileError });
+        }
+
+        const fallbackError = await validateFallbackProgramId(
+          req.serverCtx.drizzleFactory(),
+          req.body.fallbackProgramId,
+        );
+        if (fallbackError) {
+          return res.status(400).send({ error: fallbackError });
+        }
+
+        const assetError =
+          await req.serverCtx.channelAssetResolver.validateChannelAssets(
+            req.body,
+          );
+        if (assetError) {
+          return res.status(400).send({ error: assetError });
+        }
+
         const channelUpdate = {
           ...req.body,
         };
@@ -309,48 +404,59 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
           logger.warn(e, 'Could not delete old channel icon file from disk');
         }
 
-        const updatedChannel = await req.serverCtx.channelDB.updateChannel(
-          channel.uuid,
-          channelUpdate,
-        );
-        const subtitlePreferences =
-          await req.serverCtx.channelDB.getChannelSubtitlePreferences(
-            channel.uuid,
-          );
+        // One lock span over the save and the regeneration it decides on, so
+        // a cycle boundary cannot land in between and regenerate against the
+        // properties this request just replaced.
+        const updatedChannel = await container
+          .get<ChannelLineupLock>(KEYS.ChannelLineupLock)
+          .run(channel.uuid, async () => {
+            const saved = await req.serverCtx.channelDB.updateChannel(
+              channel.uuid,
+              channelUpdate,
+            );
 
-        const needsGuideRegen =
-          channel.guideMinimumDuration !==
-            updatedChannel.channel.guideMinimumDuration ||
-          channel.startTime !== updatedChannel.channel.startTime ||
-          isNil(lineupConfig.onDemandConfig) !==
-            isNil(updatedChannel.lineup.onDemandConfig);
+            const needsGuideRegen =
+              channel.guideMinimumDuration !==
+                saved.channel.guideMinimumDuration ||
+              channel.startTime !== saved.channel.startTime ||
+              isNil(lineupConfig.onDemandConfig) !==
+                isNil(saved.lineup.onDemandConfig);
 
-        if (needsGuideRegen) {
-          logger.debug(
-            'Regenerating lineup for channel %s after property change',
-            channel.uuid,
-          );
-          await container
-            .get<RegenerateChannelLineupCommand>(RegenerateChannelLineupCommand)
-            .execute({ channelId: channel.uuid });
-        } else {
-          await req.serverCtx.guideService.updateCachedChannel(channel.uuid);
-        }
+            if (needsGuideRegen) {
+              logger.debug(
+                'Regenerating lineup for channel %s after property change',
+                channel.uuid,
+              );
+              await container
+                .get<RegenerateChannelLineupCommand>(
+                  RegenerateChannelLineupCommand,
+                )
+                .execute({ channelId: channel.uuid });
+            } else {
+              await req.serverCtx.guideService.updateCachedChannel(
+                channel.uuid,
+              );
+            }
+
+            return saved;
+          });
 
         await req.serverCtx.m3uService.regenerateCache();
 
+        const fallbackProgram =
+          await req.serverCtx.channelDB.getChannelFallbackPrograms(
+            channel.uuid,
+          );
+
         const apiChannel = omit(
-          dbChannelToApiChannel({
-            ...updatedChannel,
-            channel: {
-              ...updatedChannel.channel,
-              subtitlePreferences,
-            },
-          }),
+          dbChannelToApiChannel(updatedChannel),
           'programs',
         );
 
-        return res.send(apiChannel);
+        return res.send({
+          ...apiChannel,
+          fallbackProgramId: fallbackProgram?.uuid ?? null,
+        });
       } catch (err) {
         logger.error(err, req.routeOptions.config.url);
         return res.status(500).send();
@@ -387,6 +493,36 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
       }
 
       return res.send();
+    },
+  );
+
+  fastify.post(
+    '/channels/bulk/fillers',
+    {
+      schema: {
+        operationId: 'bulkAssignFillers',
+        tags: ['Channels'],
+        body: BulkAssignFillersRequestSchema,
+        response: {
+          200: BulkAssignFillersResponseSchema,
+          // A string from the handler, or Fastify's own validation error object.
+
+          400: z.string().or(z.object({ message: z.string() })),
+        },
+      },
+    },
+    async (req, res) => {
+      const result = Result.attempt(() =>
+        req.serverCtx.fillerDB.bulkAssignFillers(req.body),
+      );
+      if (result.isFailure()) {
+        const badRequest = findBadRequestError(result.error);
+        if (badRequest) {
+          return res.status(400).send(badRequest.message);
+        }
+        throw unwrapError(result.error);
+      }
+      return res.send(result.get());
     },
   );
 
@@ -541,7 +677,7 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         tags: ['Channels'],
         body: UpdateChannelProgrammingRequestSchema,
         response: {
-          200: CondensedChannelProgrammingSchema,
+          200: UpdateChannelProgrammingResponseSchema,
           400: z.string(),
           404: z.void(),
           500: z.void(),
@@ -619,8 +755,55 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         };
       }
 
+      let scheduleEdit: ScheduleEditOutcome | undefined;
+
+      // One lock across the save and the first cycle build, so nothing reads
+      // or rewrites the lineup between the two writes.
       const updateResult = await Result.attemptAsync(() =>
-        req.serverCtx.channelDB.updateLineup(req.params.id, programmingRequest),
+        container
+          .get<ChannelLineupLock>(KEYS.ChannelLineupLock)
+          .run(req.params.id, async () => {
+            // A rebuilding channel carries its place in the schedule across
+            // the save, which needs the lineup from before it.
+            const previous = await req.serverCtx.channelDB.loadChannelAndLineup(
+              req.params.id,
+            );
+
+            const saved = await req.serverCtx.channelDB.updateLineup(
+              req.params.id,
+              programmingRequest,
+            );
+
+            if (!saved?.rebuildEachCycle) {
+              return saved;
+            }
+
+            // What the save wrote is a single pass of the schedule. Replace
+            // it with cycles of the edited schedule, starting after the
+            // program on air.
+            const boundaryService = container.get<SlotCycleBoundaryService>(
+              SlotCycleBoundaryService,
+            );
+            if (previous) {
+              scheduleEdit = await boundaryService.applyScheduleEdit(
+                req.params.id,
+                {
+                  startTime: previous.channel.startTime,
+                  lineup: previous.lineup,
+                },
+                Date.now(),
+                programmingRequest.type === 'manual'
+                  ? []
+                  : programmingRequest.programs,
+              );
+            } else {
+              await boundaryService.initializeChannel(req.params.id);
+            }
+
+            // Those programs cover only the replaced pass, and the cycles can
+            // air programs outside it, so the response reloads the lineup.
+            return { ...saved, materializedPrograms: undefined };
+          }),
       );
       if (updateResult.isFailure()) {
         const badRequest = findBadRequestError(updateResult.error);
@@ -674,7 +857,136 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         return res.status(500).send();
       }
 
-      return res.status(200).serializer(JSON.stringify).send(newLineup);
+      return res
+        .status(200)
+        .serializer(JSON.stringify)
+        .send(scheduleEdit ? { ...newLineup, scheduleEdit } : newLineup);
+    },
+  );
+
+  fastify.delete(
+    '/channels/:id/schedule',
+    {
+      schema: {
+        params: BasicIdParamSchema,
+        operationId: 'DeleteChannelSchedule',
+        description:
+          "Removes a channel's time or random slot schedule. The current lineup is kept and the channel becomes manually programmed.",
+        tags: ['Channels'],
+        response: {
+          204: z.void(),
+          404: z.void(),
+        },
+      },
+    },
+    async (req, res) => {
+      if (!(await req.serverCtx.channelDB.channelExists(req.params.id))) {
+        return res.status(404).send();
+      }
+
+      await container
+        .get<ChannelLineupLock>(KEYS.ChannelLineupLock)
+        .run(req.params.id, () =>
+          req.serverCtx.channelDB.saveLineup(req.params.id, {
+            schedule: null,
+            scheduleSeed: null,
+            scheduleProgramIds: null,
+
+            // A manual lineup can't rebuild. A leftover flag would keep the
+            // server ignoring start time edits.
+            rebuildEachCycle: null,
+            cycles: null,
+            nextCycleSnapshot: null,
+          }),
+        );
+
+      return res.status(204).send();
+    },
+  );
+
+  fastify.post(
+    '/channels/:id/schedule/reset',
+    {
+      schema: {
+        params: BasicIdParamSchema,
+        operationId: 'ResetChannelSchedule',
+        description:
+          'Resets a rebuilding slot schedule (or a single slot and any slots linked to it) back to the beginning, rebuilding what follows the program currently on air.',
+        tags: ['Channels'],
+        body: z
+          .object({
+            slotIndex: z.number().int().nonnegative().optional(),
+          })
+          .optional(),
+        response: {
+          200: z.object({
+            resetSlotIndexes: z.number().int().nonnegative().array().optional(),
+          }),
+          400: z.string(),
+          404: z.void(),
+        },
+      },
+    },
+    async (req, res) => {
+      const boundaryService = container.get<SlotCycleBoundaryService>(
+        SlotCycleBoundaryService,
+      );
+      const slotIndex = req.body?.slotIndex;
+
+      if (slotIndex !== undefined) {
+        const result = await boundaryService.resetSlot(
+          req.params.id,
+          slotIndex,
+        );
+        switch (result.status) {
+          case 'not_found':
+            return res.status(404).send();
+          case 'not_rebuilding':
+            return res
+              .status(400)
+              .send(
+                'Channel does not have a slot schedule with rebuild each cycle enabled.',
+              );
+          case 'invalid_slot':
+            return res.status(400).send('Invalid slot index.');
+          case 'ok':
+            try {
+              GlobalScheduler.getScheduledJob(UpdateXmlTvTask.ID)
+                .runNow(true, {
+                  channelId: req.params.id,
+                } satisfies UpdateXmlTvTaskRequest)
+                .catch((err) => logger.error(err, 'Error regenerating guide'));
+            } catch (e) {
+              logger.error(e, 'Unable to update guide after slot reset');
+            }
+            return res
+              .status(200)
+              .send({ resetSlotIndexes: result.resetSlotIndexes });
+        }
+      }
+
+      const result = await boundaryService.resetSchedule(req.params.id);
+      switch (result.status) {
+        case 'not_found':
+          return res.status(404).send();
+        case 'not_rebuilding':
+          return res
+            .status(400)
+            .send(
+              'Channel does not have a slot schedule with rebuild each cycle enabled.',
+            );
+        case 'ok':
+          try {
+            GlobalScheduler.getScheduledJob(UpdateXmlTvTask.ID)
+              .runNow(true, {
+                channelId: req.params.id,
+              } satisfies UpdateXmlTvTaskRequest)
+              .catch((err) => logger.error(err, 'Error regenerating guide'));
+          } catch (e) {
+            logger.error(e, 'Unable to update guide after schedule reset');
+          }
+          return res.status(200).send({});
+      }
     },
   );
 
@@ -714,7 +1026,7 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
           return res.send(converted);
         }
       }
-      return res.send();
+      return res.send(undefined);
     },
   );
 
@@ -808,11 +1120,12 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         OpenDateTimeRange.create(now, now.add(1))!,
       );
 
-      if (isUndefined(guide) || isEmpty(guide.programs)) {
+      const current = head(guide?.programs);
+      if (!current) {
         return res.status(404).send({ error: 'Guide data not found' });
       }
 
-      return res.send(head(guide.programs));
+      return res.send(current);
     },
   );
 
@@ -896,7 +1209,10 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         }
         throw unwrapError(scheduleResult.error);
       }
-      const { result } = scheduleResult.get();
+
+      // Cycle state only matters to channel rebuilds, so previews leave it out.
+      const { iteratorState: _iteratorState, ...result } =
+        scheduleResult.get().result;
 
       const programsById = await container
         .get(MaterializeLineupCommand)
@@ -971,7 +1287,10 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         }
         throw unwrapError(scheduleResult.error);
       }
-      const { result } = scheduleResult.get();
+
+      // Cycle state only matters to channel rebuilds, so previews leave it out.
+      const { iteratorState: _iteratorState, ...result } =
+        scheduleResult.get().result;
 
       const programsById = await container
         .get(MaterializeLineupCommand)
@@ -1036,6 +1355,7 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         response: {
           200: z.object({
             schedule: MaterializedSchedule.optional(),
+            rebuildEachCycle: z.boolean().optional(),
           }),
         },
       },
@@ -1048,10 +1368,10 @@ export const channelsApi: RouterPluginAsyncCallback = async (fastify) => {
         });
 
       if (!result) {
-        return res.send();
+        return res.send({});
       }
 
-      return res.serializer(JSON.stringify).send({ schedule: result });
+      return res.serializer(JSON.stringify).send(result);
     },
   );
 };

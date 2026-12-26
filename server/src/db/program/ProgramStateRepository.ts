@@ -1,5 +1,5 @@
 import { KEYS } from '@/types/inject.js';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, not, sql } from 'drizzle-orm';
 import { inject, injectable } from 'inversify';
 import { chunk } from 'lodash-es';
 import { Program } from '../schema/Program.ts';
@@ -7,6 +7,21 @@ import type { ProgramGroupingType } from '../schema/ProgramGrouping.ts';
 import { ProgramGrouping } from '../schema/ProgramGrouping.ts';
 import type { ProgramState } from '../schema/base.ts';
 import type { DrizzleDBAccess } from '../schema/index.ts';
+
+/**
+ * True when a grouping has an 'ok' program under it.
+ *
+ * The unary `+` keeps SQLite off `program_state_index`. With that index the
+ * subquery walks every 'ok' program once per grouping, which blocks the server
+ * for seconds on large libraries. Without it SQLite probes the four parent
+ * indexes instead.
+ */
+export const groupingHasLiveProgram = sql`EXISTS (SELECT 1 FROM ${Program} p
+  WHERE +p.state = 'ok'
+    AND (p.season_uuid = ${ProgramGrouping.uuid}
+      OR p.album_uuid = ${ProgramGrouping.uuid}
+      OR p.tv_show_uuid = ${ProgramGrouping.uuid}
+      OR p.artist_uuid = ${ProgramGrouping.uuid}))`;
 
 @injectable()
 export class ProgramStateRepository {
@@ -48,6 +63,88 @@ export class ProgramStateRepository {
         .where(inArray(ProgramGrouping.uuid, idChunk))
         .execute();
     }
+  }
+
+  /**
+   * Trashes each grouping of the given types in a library that no longer has
+   * an 'ok' program under it, and restores each trashed one that has one
+   * again.
+   *
+   * missingIds holds every trashed grouping in scope, not just the ones this
+   * call trashed. Folder rescans reindex groupings as 'ok', so the caller
+   * resends all of them on each scan to keep the search index in sync.
+   */
+  async syncGroupingStatesForLibrary(
+    libraryId: string,
+    types: readonly ProgramGroupingType[],
+  ): Promise<{ missingIds: string[]; restoredIds: string[] }> {
+    const inScope = and(
+      eq(ProgramGrouping.libraryId, libraryId),
+      inArray(ProgramGrouping.type, [...types]),
+    );
+
+    await this.drizzleDB
+      .update(ProgramGrouping)
+      .set({ state: 'missing' })
+      .where(
+        and(
+          inScope,
+          eq(ProgramGrouping.state, 'ok'),
+          not(groupingHasLiveProgram),
+        ),
+      );
+
+    const restored = await this.drizzleDB
+      .update(ProgramGrouping)
+      .set({ state: 'ok' })
+      .where(
+        and(
+          inScope,
+          eq(ProgramGrouping.state, 'missing'),
+          groupingHasLiveProgram,
+        ),
+      )
+      .returning({ uuid: ProgramGrouping.uuid });
+
+    const missing = await this.drizzleDB
+      .select({ uuid: ProgramGrouping.uuid })
+      .from(ProgramGrouping)
+      .where(and(inScope, eq(ProgramGrouping.state, 'missing')));
+
+    return {
+      missingIds: missing.map(({ uuid }) => uuid),
+      restoredIds: restored.map(({ uuid }) => uuid),
+    };
+  }
+
+  /** Returns the subset of `ids` that have a program row. */
+  async findExistingProgramIds(ids: readonly string[]): Promise<Set<string>> {
+    const existing = new Set<string>();
+    for (const idChunk of chunk(ids, 500)) {
+      const rows = await this.drizzleDB
+        .select({ uuid: Program.uuid })
+        .from(Program)
+        .where(inArray(Program.uuid, idChunk));
+      for (const { uuid } of rows) {
+        existing.add(uuid);
+      }
+    }
+    return existing;
+  }
+
+  /** Returns the subset of `ids` that have a program grouping row. */
+  async findExistingGroupingIds(ids: readonly string[]): Promise<Set<string>> {
+    const existing = new Set<string>();
+    for (const idChunk of chunk(ids, 500)) {
+      const rows = await this.drizzleDB
+        .select({ uuid: ProgramGrouping.uuid })
+        .from(ProgramGrouping)
+        .where(inArray(ProgramGrouping.uuid, idChunk));
+      for (const { uuid } of rows) {
+        existing.add(uuid);
+      }
+    }
+    return existing;
   }
 
   async countMissingPrograms(): Promise<number> {

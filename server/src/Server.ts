@@ -43,17 +43,24 @@ import { apiRouter } from './api/index.js';
 import { streamApi } from './api/streamApi.js';
 import { nextIptvApi } from './api/nextApi.js';
 import { videoApiRouter } from './api/videoApi.js';
-import { createTunarrBasicAuthHook } from './util/basicAuth.js';
-
+import {
+  basicAuthConfigFromEnv,
+  createTunarrBasicAuthHook,
+} from './util/basicAuth.js';
 import { defaultHlsOptions } from './ffmpeg/builder/constants.ts';
 import { type ServerOptions, serverOptions } from './globals.js';
 import type { IWorkerPool } from './interfaces/IWorkerPool.ts';
 import { ServerContext, ServerRequestContext } from './ServerContext.js';
 import { Result } from './types/result.ts';
-import { getBooleanEnvVar, getEnvVar, TUNARR_ENV_VARS } from './util/env.ts';
+import { getEnvVar, getNumericEnvVar, TUNARR_ENV_VARS } from './util/env.ts';
+import {
+  eventLoopStallThresholdMs,
+  startEventLoopStallLog,
+} from './util/eventLoopStallMonitor.ts';
 import { filename, isDev, run, timeoutPromise } from './util/index.js';
 import { InjectLogger } from './util/inject.js';
 import { type Logger } from './util/logging/LoggerFactory.js';
+import { toFastifyTrustProxy } from './util/trustProxy.ts';
 
 const currentDirectory = dirname(filename(import.meta.url));
 
@@ -87,6 +94,7 @@ export class Server {
   @InjectLogger() declare private readonly logger: Logger;
 
   private app!: ServerType;
+  private stopEventLoopStallLog?: () => void;
 
   constructor(
     @inject(KEYS.ServerOptions) private serverOptions: ServerOptions,
@@ -94,10 +102,17 @@ export class Server {
   ) {}
 
   async configureServer() {
-    if (this.serverOptions.trustProxy) {
-      const trustProxyString = match(this.serverOptions.trustProxy)
+    if (typeof this.serverOptions.trustProxy === 'number') {
+      this.logger.warn(
+        'Trust proxy is set to a hop count (%d), which is no longer supported. No proxy will be trusted. Set it to the IP or CIDR of your reverse proxy instead.',
+        this.serverOptions.trustProxy,
+      );
+    }
+
+    const trustProxy = toFastifyTrustProxy(this.serverOptions.trustProxy);
+    if (trustProxy) {
+      const trustProxyString = match(trustProxy)
         .with(P.string, (str) => str.replaceAll(',', ', '))
-        .with(P.number, (n) => `${n}th hop`)
         .with(P.array(P.string), (arr) => arr.join(', '))
         .with(true, () => `all proxies`)
         .exhaustive();
@@ -110,26 +125,15 @@ export class Server {
     this.app = fastify({
       logger: false,
       bodyLimit: 50 * 1024 * 1024,
-      trustProxy: this.serverOptions.trustProxy,
+      trustProxy,
     })
       .setValidatorCompiler(validatorCompiler)
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       .setSerializerCompiler(serializerCompiler)
       .withTypeProvider<ZodTypeProvider>();
 
-    const basicAuthUser = getEnvVar(TUNARR_ENV_VARS.BASIC_AUTH_USER_ENV_VAR);
-    const basicAuthPassword = getEnvVar(
-      TUNARR_ENV_VARS.BASIC_AUTH_PASSWORD_ENV_VAR,
-    );
-
-    if (basicAuthUser && basicAuthPassword) {
-      this.app.addHook(
-        'onRequest',
-        createTunarrBasicAuthHook({
-          username: basicAuthUser,
-          password: basicAuthPassword,
-        }),
-      );
+    const basicAuth = basicAuthConfigFromEnv();
+    if (basicAuth) {
+      this.app.addHook('onRequest', createTunarrBasicAuthHook(basicAuth));
     }
 
     // App password auth (form-based login)
@@ -519,6 +523,8 @@ export class Server {
       port: this.serverOptions.port,
     });
 
+    this.logEventLoopStalls();
+
     this.logger.debug(
       'Took %d ms for the server to start',
       round(performance.now() - start, 2),
@@ -554,7 +560,15 @@ export class Server {
 
     const hdhrSettings = this.serverContext.settings.hdhrSettings();
     if (hdhrSettings.autoDiscoveryEnabled) {
-      await this.serverContext.hdhrService.ssdp.start();
+      try {
+        await this.serverContext.hdhrService.ssdp.start();
+      } catch (e) {
+        this.logger.warn(
+          e,
+          'Failed to start the SSDP server on UDP port 1900. ' +
+            'HDHR auto-discovery is unavailable; everything else still works.',
+        );
+      }
     }
 
     this.serverContext.eventService.push({
@@ -578,8 +592,22 @@ export class Server {
     return this.app;
   }
 
+  private logEventLoopStalls() {
+    const thresholdMs = eventLoopStallThresholdMs(
+      getNumericEnvVar(TUNARR_ENV_VARS.EVENT_LOOP_STALL_THRESHOLD_MS),
+    );
+    if (!thresholdMs) {
+      return;
+    }
+    this.stopEventLoopStallLog = startEventLoopStallLog(this.logger, {
+      thresholdMs,
+    });
+  }
+
   private async gracefulShutdown() {
     const t = new Date().getTime();
+
+    this.stopEventLoopStallLog?.();
 
     try {
       this.serverContext.eventService.push({
@@ -648,13 +676,11 @@ export class Server {
       ),
     );
 
-    if (getBooleanEnvVar(TUNARR_ENV_VARS.USE_WORKER_POOL_ENV_VAR, false)) {
-      this.logger.info('Shutting down all workers');
-      try {
-        await container.get<IWorkerPool>(KEYS.WorkerPool).shutdown(5_000);
-      } catch (e) {
-        this.logger.error(e, 'Error shutting down workers');
-      }
+    this.logger.info('Shutting down all workers');
+    try {
+      await container.get<IWorkerPool>(KEYS.WorkerPool).shutdown(5_000);
+    } catch (e) {
+      this.logger.error(e, 'Error shutting down workers');
     }
 
     this.serverContext.eventService.close();

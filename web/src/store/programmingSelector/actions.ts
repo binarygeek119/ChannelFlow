@@ -3,10 +3,9 @@ import { type Maybe } from '@/types/util.ts';
 import type { Library, MediaSourceType, ProgramOrFolder } from '@tunarr/types';
 import { type MediaSourceSettings } from '@tunarr/types';
 import { type PlexFilter, type PlexSort } from '@tunarr/types/api';
-import type { SearchRequest } from '@tunarr/types/schemas';
+import type { KeywordSearchField, SearchRequest } from '@tunarr/types/schemas';
 
 import { groupBy, has, reject, some, uniq } from 'lodash-es';
-import { match } from 'ts-pattern';
 import useStore from '..';
 import { Emby, Jellyfin, Local, Plex } from '../../helpers/constants.ts';
 import {
@@ -122,6 +121,7 @@ export const removeMediaSourceSelectedMedia = (
             });
           case Local:
           case 'custom-show':
+          case 'remote_stream':
             return false;
         }
       },
@@ -133,18 +133,27 @@ export const removeSelectedMedia = (media: SelectedMedia[]) =>
     const grouped = groupSelectedMedia(media);
 
     const it = (selectedMedia: SelectedMedia) => {
-      return match(selectedMedia)
-        .with({ type: 'custom-show' }, (cs) =>
-          some(grouped['custom-show'], { customShowId: cs.customShowId }),
-        )
-        .otherwise(
-          (srcMedia) =>
-            grouped[srcMedia.type]?.some(
+      switch (selectedMedia.type) {
+        case 'custom-show':
+          return some(grouped['custom-show'], {
+            customShowId: selectedMedia.customShowId,
+          });
+        case 'remote_stream':
+          return some(grouped['remote_stream'], {
+            id: selectedMedia.id,
+          });
+        case Plex:
+        case Jellyfin:
+        case Emby:
+        case Local:
+          return (
+            grouped[selectedMedia.type]?.some(
               (target) =>
-                target.mediaSource.id === srcMedia.mediaSource.id &&
-                target.id === srcMedia.id,
-            ) ?? false,
-        );
+                target.mediaSource.id === selectedMedia.mediaSource.id &&
+                target.id === selectedMedia.id,
+            ) ?? false
+          );
+      }
     };
 
     state.selectedMedia = reject(state.selectedMedia, it);
@@ -187,4 +196,15 @@ export const setPlexSort = (plexSort: PlexSort | undefined) =>
 export const setSearchRequest = (request: Nullable<SearchRequest>) =>
   useStore.setState((state) => {
     state.currentSearchRequest = request;
+  });
+
+export const setSearchRestrictFields = (
+  fields: ReadonlyArray<KeywordSearchField>,
+  restrictSearchTo?: Maybe<KeywordSearchField[]>,
+) =>
+  useStore.setState((state) => {
+    state.searchRestrictFields = [...fields];
+    if (state.currentSearchRequest) {
+      state.currentSearchRequest.restrictSearchTo = restrictSearchTo;
+    }
   });

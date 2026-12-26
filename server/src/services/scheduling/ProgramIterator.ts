@@ -3,6 +3,7 @@ import type { BaseSlot, FillerProgrammingSlot } from '@tunarr/types/api';
 import dayjs from 'dayjs';
 import { nth } from 'lodash-es';
 import type { Nullable } from '../../types/util.ts';
+import type { ProgramIteratorSnapshot } from './slotIteratorState.ts';
 import type {
   SlotIteratorKey,
   SlotSchedulerProgram,
@@ -25,19 +26,47 @@ export interface ProgramIterator<
   next(): void;
   reset(): void;
   fork(): ProgramIterator<ProgramT>;
+  // Iterators without resumable state leave this out.
+  snapshot?(): ProgramIteratorSnapshot | undefined;
+  // The program this iterator would play for an ID, or null when it has no
+  // such program. Restores a recording from stored IDs.
+  programById?(programId: string): Nullable<ProgramT>;
+  // The stored ID for a program this iterator played. `programById` maps it
+  // back to the same program.
+  programKey?(program: ProgramT): string | undefined;
 }
 
-abstract class BaseProgramIterator<ProgramT extends CondensedChannelProgram>
-  implements ProgramIterator<ProgramT>
+const defaultProgramKey = (program: SlotSchedulerProgram) => program.uuid;
+
+// Finds the entry stored under `key`. A key for a repeated playlist copy
+// (`<programId>:<n>`) whose copy is gone falls back to the program's first
+// copy.
+export function findProgramIndexByKey<EntryT extends SlotSchedulerProgram>(
+  programs: readonly EntryT[],
+  key: string,
+  getProgramKey: (program: EntryT) => string,
+): number {
+  const exact = programs.findIndex((program) => getProgramKey(program) === key);
+  if (exact >= 0) {
+    return exact;
+  }
+  const [programId] = key.split(':');
+  return programs.findIndex((program) => program.uuid === programId);
+}
+
+abstract class BaseProgramIterator<
+  ProgramT extends CondensedChannelProgram,
+  EntryT extends SlotSchedulerProgram = SlotSchedulerProgram,
+> implements ProgramIterator<ProgramT>
 {
   protected mintCache = new Map<string, ProgramT>();
 
-  constructor(protected programs: SlotSchedulerProgram[]) {}
+  constructor(protected programs: EntryT[]) {}
 
   abstract current(state: IterationState): Nullable<ProgramT>;
   abstract next(): void;
   abstract reset(): void;
-  protected abstract mint(program: SlotSchedulerProgram): ProgramT;
+  protected abstract mint(program: EntryT): ProgramT;
 
   fork(): ProgramIterator<ProgramT> {
     return this;
@@ -46,20 +75,52 @@ abstract class BaseProgramIterator<ProgramT extends CondensedChannelProgram>
 
 export abstract class IndexBasedProgramIterator<
   ProgramT extends CondensedChannelProgram,
-> extends BaseProgramIterator<ProgramT> {
+  EntryT extends SlotSchedulerProgram = SlotSchedulerProgram,
+> extends BaseProgramIterator<ProgramT, EntryT> {
   protected position: number = 0;
+  protected lastPlayedId: string | undefined;
+  #keyByMinted = new WeakMap<ProgramT, string>();
+
+  constructor(
+    programs: EntryT[],
+    protected readonly getProgramKey: (
+      program: EntryT,
+    ) => string = defaultProgramKey,
+  ) {
+    super(programs);
+  }
 
   current(): ProgramT | null {
     const curr = nth(this.programs, this.position);
-    if (!curr) {
-      return null;
-    }
-    const cached = this.mintCache.get(curr.uuid);
+    return curr ? this.minted(curr) : null;
+  }
+
+  programById(programId: string): ProgramT | null {
+    const all = this.allPrograms();
+    const index = findProgramIndexByKey(all, programId, this.getProgramKey);
+    const program = index >= 0 ? all[index] : undefined;
+    return program ? this.minted(program) : null;
+  }
+
+  programKey(program: ProgramT): string | undefined {
+    return this.#keyByMinted.get(program);
+  }
+
+  // Every program this iterator can play, including any a resumed pass has
+  // left out of `programs`.
+  protected allPrograms(): EntryT[] {
+    return this.programs;
+  }
+
+  private minted(program: EntryT): ProgramT {
+    const key = this.getProgramKey(program);
+    const cached = this.mintCache.get(key);
     if (cached) {
       return cached;
     }
-    const minted = this.mint(curr);
-    this.mintCache.set(curr.uuid, minted);
+    const minted = this.mint(program);
+    this.mintCache.set(key, minted);
+    this.#keyByMinted.set(minted, key);
     return minted;
   }
 
@@ -68,11 +129,41 @@ export abstract class IndexBasedProgramIterator<
       // Modulo zero yields NaN, which would permanently poison the position.
       return;
     }
+    const current = this.programs[this.position];
+    this.lastPlayedId = current ? this.getProgramKey(current) : undefined;
     this.position = (this.position + 1) % this.programs.length;
   }
 
   reset(): void {
     this.position = 0;
+    this.lastPlayedId = undefined;
+  }
+
+  snapshot(): ProgramIteratorSnapshot | undefined {
+    if (this.lastPlayedId === undefined) {
+      return;
+    }
+    return { type: 'ordered', lastProgramId: this.lastPlayedId };
+  }
+
+  // Moves to the program after `programId`. Returns false, leaving the
+  // position alone, when the program is no longer in the list.
+  protected resumeAfter(programId: string): boolean {
+    const index = findProgramIndexByKey(
+      this.programs,
+      programId,
+      this.getProgramKey,
+    );
+    if (index < 0) {
+      return false;
+    }
+    const matched = this.programs[index];
+    if (!matched) {
+      return false;
+    }
+    this.position = (index + 1) % this.programs.length;
+    this.lastPlayedId = this.getProgramKey(matched);
+    return true;
   }
 }
 
@@ -80,12 +171,19 @@ export class RerunProgramIterator<
   ProgramT extends CondensedChannelProgram = CondensedChannelProgram,
 > implements ProgramIterator<ProgramT>
 {
-  #consumedCount = 0;
+  #consumedCount: number;
 
   constructor(
     private inner: ProgramIterator<ProgramT>,
     private groupSize: number,
-  ) {}
+    consumedCount = 0,
+  ) {
+    this.#consumedCount = consumedCount < groupSize ? consumedCount : 0;
+  }
+
+  get consumedCount() {
+    return this.#consumedCount;
+  }
 
   current(state: IterationState): ProgramT | null {
     return this.inner.current(state);
@@ -157,6 +255,26 @@ export class RecordingProgramIterator<
     return this.#periodBuffer;
   }
 
+  // Restores a stored recording. Returns, for each stored ID, the index it
+  // landed at, or undefined when the program is gone.
+  restorePeriod(programIds: readonly string[]): (number | undefined)[] {
+    const buffer: ProgramT[] = [];
+    const positions = programIds.map((programId) => {
+      const program = this.inner.programById?.(programId);
+      if (!program) {
+        return;
+      }
+      buffer.push(program);
+      return buffer.length - 1;
+    });
+    this.#periodBuffer = buffer;
+    return positions;
+  }
+
+  programKey(program: ProgramT): string | undefined {
+    return this.inner.programKey?.(program);
+  }
+
   fork(): ProgramIterator<ProgramT> {
     return this;
   }
@@ -169,7 +287,8 @@ export class RecordingProgramIterator<
  * When the buffer is exhausted:
  * - overflowMode 'flex': returns null (caller fills with flex)
  * - overflowMode 'continue': delegates to the recording iterator,
- *   advancing the shared base iterator
+ *   advancing the shared base iterator. The new programs join the buffer, so
+ *   the group's other rerun slots replay them
  */
 export class ReplayProgramIterator<
   ProgramT extends CondensedChannelProgram = CondensedChannelProgram,
@@ -178,10 +297,20 @@ export class ReplayProgramIterator<
   #replayCursor = 0;
   #overflowed = false;
 
+  // `replayCursor` resumes a stored place in the recorder's buffer. The
+  // overflow flag is not stored, because current() sets it before every
+  // next() that reads it.
   constructor(
     private recorder: RecordingProgramIterator<ProgramT>,
     private overflowMode: 'flex' | 'continue' = 'flex',
-  ) {}
+    replayCursor = 0,
+  ) {
+    this.#replayCursor = replayCursor;
+  }
+
+  get replayCursor() {
+    return this.#replayCursor;
+  }
 
   current(state: IterationState): ProgramT | null {
     const buffer = this.recorder.periodBuffer;
@@ -206,6 +335,9 @@ export class ReplayProgramIterator<
 
     if (this.overflowMode === 'continue' && this.#overflowed) {
       this.recorder.next();
+      // The recorder just added the program this slot aired to the buffer.
+      // Move past it so this slot doesn't replay it.
+      this.#replayCursor = this.recorder.periodBuffer.length;
     }
   }
 
@@ -235,6 +367,7 @@ function programOrdererNext(program: SlotSchedulerProgram) {
     case 'movie':
     case 'music_video':
     case 'other_video':
+    case 'remote_stream':
       return +dayjs(program.originalAirDate);
     case 'episode': {
       // Hacky thing from original code...
@@ -253,6 +386,7 @@ function programOrdererAlpha(program: SlotSchedulerProgram) {
     case 'movie':
     case 'music_video':
     case 'other_video':
+    case 'remote_stream':
       return program.title;
     case 'episode':
       return `${program.show?.title ?? ''}_${program.title}`;
@@ -290,8 +424,6 @@ export function getProgramOrderer(
 // programming subtype, but I haven't figured it out yet.
 export function slotIteratorKey<T extends BaseSlot>(slot: T): SlotIteratorKey {
   switch (slot.type) {
-    case 'movie':
-      return `movie_${slot.order}`;
     case 'show':
       return `tv_${slot.showId}_${slot.order}`;
     case 'redirect':

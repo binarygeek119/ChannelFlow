@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -13,7 +14,11 @@ import type { Insertable, Selectable, Updateable } from 'kysely';
 import type { MarkNotNilable } from '../../types/util.ts';
 import { Artwork } from './Artwork.ts';
 import type { MediaSourceName } from './base.ts';
-import { MediaSourceTypes, ProgramStates, type MediaSourceId } from './base.ts';
+import {
+  ProgramSourceTypes,
+  ProgramStates,
+  type MediaSourceId,
+} from './base.ts';
 import { ChannelPrograms } from './ChannelPrograms.ts';
 import { Credit } from './Credit.ts';
 import { FillerShowContent } from './FillerShowContent.ts';
@@ -28,9 +33,11 @@ import { ProgramGrouping } from './ProgramGrouping.ts';
 import { ProgramPlayHistory } from './ProgramPlayHistory.ts';
 import { ProgramSubtitles } from './ProgramSubtitles.ts';
 import { ProgramVersion } from './ProgramVersion.ts';
+import { RemoteProgramSource } from './RemoteProgramSource.ts';
 import { StreamSelectionProfile } from './StreamSelectionProfile.ts';
 import { StudioEntity } from './Studio.ts';
 import { TagRelations } from './Tag.ts';
+import { wholeMs } from './wholeMs.ts';
 
 export const ProgramTypes = [
   'movie',
@@ -38,6 +45,7 @@ export const ProgramTypes = [
   'track',
   'music_video',
   'other_video',
+  'remote_stream',
 ] as const;
 export const ProgramType = {
   Movie: 'movie',
@@ -45,6 +53,7 @@ export const ProgramType = {
   Track: 'track',
   MusicVideo: 'music_video',
   OtherVideo: 'other_video',
+  RemoteStream: 'remote_stream',
 } as const;
 export type ProgramType = TupleToUnion<typeof ProgramTypes>;
 
@@ -59,7 +68,7 @@ export const Program = sqliteTable(
     artistName: text(),
     artistUuid: text().references(() => ProgramGrouping.uuid),
     canonicalId: text(),
-    duration: integer().notNull(),
+    duration: wholeMs().notNull(),
     episode: integer(),
     episodeIcon: text(),
     externalKey: text().notNull(),
@@ -82,12 +91,14 @@ export const Program = sqliteTable(
     plexFilePath: text(),
     plexRatingKey: text(),
     rating: text(),
+    audienceRating: real(),
+    criticRating: real(),
     seasonIcon: text(),
     seasonNumber: integer(),
     seasonUuid: text().references(() => ProgramGrouping.uuid),
     showIcon: text(),
     showTitle: text(),
-    sourceType: text({ enum: MediaSourceTypes }).notNull(),
+    sourceType: text({ enum: ProgramSourceTypes }).notNull(),
     summary: text(),
     plot: text(),
     tagline: text(),
@@ -177,6 +188,10 @@ export const ProgramRelations = relations(Program, ({ many, one }) => ({
   playHistory: many(ProgramPlayHistory),
   channelProgram: many(ChannelPrograms),
   fillerPrograms: many(FillerShowContent),
+  remoteSource: one(RemoteProgramSource, {
+    fields: [Program.uuid],
+    references: [RemoteProgramSource.programId],
+  }),
 }));
 
 export type ProgramTable = KyselifyBetter<typeof Program>;

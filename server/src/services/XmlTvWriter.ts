@@ -1,9 +1,16 @@
-import type { SettingsDB } from '@/db/SettingsDB.js';
+import { defaultXmlTvSettings, type SettingsDB } from '@/db/SettingsDB.js';
+import type { GlobalOptions } from '@/globals.js';
+import { resolveXmlTvOutputPath } from '@/services/xmltvOutputPath.js';
 import type { ChannelOrm } from '@/db/schema/Channel.js';
 import { KEYS } from '@/types/inject.js';
 import { getChannelId } from '@/util/channels.js';
 import { resolveIconUrl } from '@/util/iconUtil.js';
-import { firstDefined, groupByFunc, isNonEmptyString } from '@/util/index.js';
+import {
+  firstDefined,
+  groupByFunc,
+  isNodeError,
+  isNonEmptyString,
+} from '@/util/index.js';
 import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
 import type { Xmltv } from '@iptv/xmltv';
 import {
@@ -17,8 +24,24 @@ import { Mutex } from 'async-mutex';
 import { inject, injectable } from 'inversify';
 import throttle from '@/util/throttle.js';
 import { chunk, compact, escape, flatMap, isNil, map, round } from 'lodash-es';
-import { writeFile } from 'node:fs/promises';
-import { match } from 'ts-pattern';
+import {
+  constants as fsConstants,
+  createReadStream,
+  createWriteStream,
+} from 'node:fs';
+import {
+  access,
+  chmod,
+  lstat,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from 'node:fs/promises';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { type ArtworkType } from '../db/schema/Artwork.ts';
 import type { ProgramWithRelationsOrm } from '../db/schema/derivedTypes.ts';
 import type { MaterializedGuideItem } from '../types/guide.ts';
@@ -66,6 +89,114 @@ function isDerivableArtworkSource(
   );
 }
 
+const RENAME_FALLBACK_CODES = new Set(['EBUSY', 'EXDEV', 'EPERM', 'EACCES']);
+
+/**
+ * Resolves `outputPath` to the concrete file path to replace. When `outputPath`
+ * is a symlink, returns its resolved target so atomic `rename` replaces the
+ * target's inode without overwriting the symlink itself.
+ */
+async function resolveAtomicTargetPath(outputPath: string): Promise<string> {
+  const linkStat = await lstat(outputPath).catch((err: unknown) => {
+    if (isNodeError(err) && err.code === 'ENOENT') {
+      return undefined;
+    }
+    throw err;
+  });
+
+  if (!linkStat?.isSymbolicLink()) {
+    return outputPath;
+  }
+
+  try {
+    return await realpath(outputPath);
+  } catch (err) {
+    if (isNodeError(err) && err.code === 'ENOENT') {
+      // Dangling symlink: resolve relative to the symlink's directory so the
+      // target is created in place and the symlink stays intact.
+      const linkTarget = await readlink(outputPath);
+      return path.resolve(path.dirname(outputPath), linkTarget);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Streams each chunk to a scratch file beside the resolved target, then
+ * atomically renames it over the target so concurrent readers (such as
+ * `GET /api/xmltv.xml`) never see a truncated or spliced file on the same
+ * inode — including when `outputPath` is a symlink.
+ *
+ * When `outputPath` is a symlink whose target lives in a non-writable
+ * directory, stages the scratch file beside `outputPath` and copies into the
+ * target instead. Similarly, when `rename` cannot replace the file in place
+ * (for example, a Docker single-file bind mount returning `EBUSY` or a
+ * cross-device `EXDEV`), falls back to a userspace stream copy without
+ * `copy_file_range(2)`. Note that these in-place fallback paths truncate the
+ * destination inode while copying, because the OS cannot atomically swap the
+ * directory entry in those configurations.
+ */
+export async function writeChunksAtomically(
+  outputPath: string,
+  chunks: AsyncIterable<string>,
+  renameFile: (oldPath: string, newPath: string) => Promise<void> = rename,
+) {
+  const targetPath = await resolveAtomicTargetPath(outputPath);
+  const canStageBesideTarget =
+    targetPath === outputPath ||
+    (await access(path.dirname(targetPath), fsConstants.W_OK).then(
+      () => true,
+      () => false,
+    ));
+
+  // A fixed name, so a write after a crash overwrites the leftover file. The
+  // module lock keeps writes from overlapping.
+  const tempPath = canStageBesideTarget
+    ? `${targetPath}.tmp`
+    : `${outputPath}.tmp`;
+  try {
+    await pipeline(
+      Readable.from(chunks),
+      createWriteStream(tempPath, { encoding: 'utf8' }),
+    );
+
+    if (!canStageBesideTarget) {
+      await pipeline(createReadStream(tempPath), createWriteStream(targetPath));
+      return;
+    }
+
+    const existingStat = await stat(targetPath).catch((err: unknown) => {
+      if (isNodeError(err) && err.code === 'ENOENT') {
+        return undefined;
+      }
+      throw err;
+    });
+
+    if (existingStat) {
+      await chmod(tempPath, existingStat.mode & 0o777).catch(() => {});
+    }
+
+    try {
+      await renameFile(tempPath, targetPath);
+    } catch (err) {
+      if (
+        isNodeError(err) &&
+        isNonEmptyString(err.code) &&
+        RENAME_FALLBACK_CODES.has(err.code)
+      ) {
+        await pipeline(
+          createReadStream(tempPath),
+          createWriteStream(targetPath),
+        );
+        return;
+      }
+      throw err;
+    }
+  } finally {
+    await rm(tempPath, { force: true });
+  }
+}
+
 export type MaterializedChannelPrograms = {
   channel: ChannelOrm;
   programs: MaterializedGuideItem[];
@@ -79,7 +210,21 @@ export class XmlTvWriter {
     className: this.constructor.name,
   });
 
-  constructor(@inject(KEYS.SettingsDB) private settingsDB: SettingsDB) {}
+  constructor(
+    @inject(KEYS.SettingsDB) private settingsDB: SettingsDB,
+    @inject(KEYS.GlobalOptions) private globalOptions: GlobalOptions,
+  ) {}
+
+  /**
+   * Where the XMLTV file is written, and where the XMLTV route reads it.
+   * Falls back to the default path while the configured one is not writable.
+   */
+  async resolveOutputPath(): Promise<string> {
+    return await resolveXmlTvOutputPath(
+      this.settingsDB.xmlTvSettings().outputPath,
+      defaultXmlTvSettings(this.globalOptions.databaseDirectory).outputPath,
+    );
+  }
 
   async write(channels: MaterializedChannelPrograms[]) {
     const start = performance.now();
@@ -94,21 +239,42 @@ export class XmlTvWriter {
   }
 
   private async writeInternal(channels: MaterializedChannelPrograms[]) {
-    const content = await this.serialize(channels);
+    const configuredPath = this.settingsDB.xmlTvSettings().outputPath;
+    const outputPath = await this.resolveOutputPath();
+    if (outputPath !== configuredPath) {
+      this.logger.warn(
+        'Cannot write XMLTV file at %s. Writing to %s instead.',
+        configuredPath,
+        outputPath,
+      );
+    }
 
-    return await writeFile(this.settingsDB.xmlTvSettings().outputPath, content);
+    return await writeChunksAtomically(
+      outputPath,
+      this.serializeChunks(channels),
+    );
+  }
+
+  async serialize(channels: MaterializedChannelPrograms[]): Promise<string> {
+    const parts: string[] = [];
+    for await (const part of this.serializeChunks(channels)) {
+      parts.push(part);
+    }
+    return parts.join('');
   }
 
   /**
-   * Serializes the same document as `writeXmltv(generateXmltv(channels))`,
-   * yielding to the event loop between batches of programmes.
+   * Yields the same document as `writeXmltv(generateXmltv(channels))` in
+   * pieces, yielding to the event loop between batches of programmes.
    *
    * A full guide is thousands of programmes, and building and serializing
    * them in one call blocks every other request, HLS segments included, for
    * hundreds of milliseconds. Each batch serializes as its own document, and
    * its programmes are spliced between the shared header and `</tv>`.
    */
-  async serialize(channels: MaterializedChannelPrograms[]): Promise<string> {
+  async *serializeChunks(
+    channels: MaterializedChannelPrograms[],
+  ): AsyncGenerator<string> {
     const header = writeXmltv(
       this.generateXmltv(channels.map((c) => ({ ...c, programs: [] }))),
     );
@@ -116,7 +282,7 @@ export class XmlTvWriter {
       throw new Error('Unexpected XMLTV header shape from @iptv/xmltv');
     }
 
-    const parts = [header.slice(0, -TvClose.length)];
+    yield header.slice(0, -TvClose.length);
     for (const { channel, programs } of channels) {
       const xmlChannelId = getChannelId(channel.number);
       for (const batch of chunk(programs, SerializeBatchSize)) {
@@ -131,12 +297,10 @@ export class XmlTvWriter {
         if (open === -1 || !body.endsWith(TvClose)) {
           throw new Error('Unexpected XMLTV batch shape from @iptv/xmltv');
         }
-        parts.push(body.slice(open + TvOpen.length, -TvClose.length));
+        yield body.slice(open + TvOpen.length, -TvClose.length);
       }
     }
-    parts.push(TvClose);
-
-    return parts.join('');
+    yield TvClose;
   }
 
   generateXmltv(channels: MaterializedChannelPrograms[]) {
@@ -202,49 +366,57 @@ export class XmlTvWriter {
     guideItem: MaterializedGuideItem,
     xmlChannelId: string,
   ): XmltvProgramme {
-    const title = match(guideItem)
-      .with(
-        { programming: { type: 'program' } },
-        ({ title, programming: { program } }) => {
-          switch (program.type) {
-            case 'movie':
-            case 'music_video':
-            case 'other_video':
-              return title ?? program.title;
-            case 'episode':
-              return program.show?.title ?? program.showTitle ?? program.title;
-            case 'track':
-              return (
-                program.album?.title ?? program.artistName ?? program.title
-              );
-          }
-        },
-      )
-      // .with({ type: 'custom' }, (c) => c.program?.title ?? 'Custom Program')
-      .with({ programming: { type: 'flex' } }, (c) => c.title)
-      .with(
-        { programming: { type: 'redirect' } },
-        (c) => `Redirect to Channel ${c.programming.channelNumber}`,
-      )
-      .exhaustive();
+    let title: string | undefined;
+    switch (guideItem.programming.type) {
+      case 'program': {
+        const program = guideItem.programming.program;
+        switch (program.type) {
+          case 'movie':
+          case 'music_video':
+          case 'other_video':
+          case 'remote_stream':
+            title = guideItem.title ?? program.title;
+            break;
+          case 'episode':
+            title = program.show?.title ?? program.showTitle ?? program.title;
+            break;
+          case 'track':
+            title = program.album?.title ?? program.artistName ?? program.title;
+            break;
+        }
+        break;
+      }
+      case 'flex':
+        title = guideItem.title;
+        break;
+      case 'redirect':
+        title = `Redirect to Channel ${guideItem.programming.channelNumber}`;
+        break;
+    }
 
-    const subTitle = match(guideItem.programming)
-      .with({ type: 'program', program: { type: 'episode' } }, ({ program }) =>
-        program.title === title ? undefined : program.title,
-      )
-      .with(
-        { type: 'program', program: { type: 'track' } },
-        ({ program }) =>
-          `${program.album?.title ? `${program.album.title} - ` : ''}${program.title}`,
-      )
-      // .with(
-      //   { type: 'custom', program: { subtype: P.union('track', 'episode') } },
-      //   (p) => p.program?.title,
-      // )
-      .otherwise(() => undefined);
+    let subTitle: string | undefined;
+    if (guideItem.programming.type === 'program') {
+      const program = guideItem.programming.program;
+      switch (program.type) {
+        case 'episode':
+          subTitle = program.title === title ? undefined : program.title;
+          break;
+        case 'track':
+          subTitle = `${program.album?.title ? `${program.album.title} - ` : ''}${program.title}`;
+          break;
+        case 'movie':
+        case 'music_video':
+        case 'other_video':
+        case 'remote_stream':
+          break;
+      }
+    }
 
     // @iptv/xmltv emits children in property insertion order. Keep direct
     // program children in DTD order: icon before episode-num, image last.
+    //
+    // Every programme gets <previously-shown/>. Tunarr replays existing media,
+    // and without the tag some guide clients mark airings as new.
     const partial: XmltvProgramme = {
       start: new Date(guideItem.start),
       stop: new Date(guideItem.stop),
@@ -358,12 +530,23 @@ export class XmlTvWriter {
         partial.icon = [{ src: url }];
       }
 
-      const [seasonNumber, episodeNumber] = match(program)
-        .with({ type: 'episode' }, (ep) => {
-          return [ep.season?.index ?? ep.seasonNumber, ep.episode];
-        })
-        .with({ type: 'track' }, (track) => [track.album?.index, track.episode])
-        .otherwise(() => [null, null]);
+      let seasonNumber: number | null | undefined = null;
+      let episodeNumber: number | null | undefined = null;
+      switch (program.type) {
+        case 'episode':
+          seasonNumber = program.season?.index ?? program.seasonNumber;
+          episodeNumber = program.episode;
+          break;
+        case 'track':
+          seasonNumber = program.album?.index;
+          episodeNumber = program.episode;
+          break;
+        case 'movie':
+        case 'music_video':
+        case 'other_video':
+        case 'remote_stream':
+          break;
+      }
 
       partial.episodeNum = [];
       if (!isNil(episodeNumber)) {
@@ -393,6 +576,8 @@ export class XmlTvWriter {
         partial.video = { present: false };
       }
 
+      partial.previouslyShown = {};
+
       const rating = firstDefined(program.rating, program.show?.rating);
       if (rating) {
         partial.rating ??= [
@@ -411,6 +596,8 @@ export class XmlTvWriter {
       if (url) {
         partial.image = [{ _value: url, size: 3, type: 'poster' }];
       }
+    } else {
+      partial.previouslyShown = {};
     }
 
     return partial;
@@ -457,11 +644,12 @@ export class XmlTvWriter {
       });
     }
 
-    // Generic fallback: program's own poster
+    // Generic fallback: program's own poster, else its thumbnail. Local other
+    // videos and music videos only ever store a thumbnail.
     candidates.push({
       id: program.uuid,
       artwork: program.artwork,
-      types: ['poster'],
+      types: ['poster', 'thumbnail'],
       source: program,
     });
 

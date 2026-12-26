@@ -5,7 +5,7 @@ import type {
 import type { MarkNonNullable, Nullable } from '@/types/util.js';
 import type { DeepNullable, MarkRequired, StrictOmit } from 'ts-essentials';
 import type { Artwork, NewArtwork } from './Artwork.ts';
-import type { MediaSourceType } from './base.ts';
+import type { ProgramSourceType } from './base.ts';
 import type { Channel, ChannelOrm } from './Channel.ts';
 import type {
   ChannelFillerShow,
@@ -59,7 +59,6 @@ import type {
 } from './ProgramSubtitles.ts';
 import type { NewProgramVersionOrm, ProgramVersion } from './ProgramVersion.ts';
 import type { NewStudio, Studio, StudioEntity } from './Studio.ts';
-import type { ChannelSubtitlePreferences } from './SubtitlePreferences.ts';
 import type { NewTag, Tag, TagRelation } from './Tag.ts';
 
 export type ProgramVersionWithRelations = ProgramVersion & {
@@ -128,8 +127,8 @@ export type SpecificProgramOrmType<
   ProgramT extends { type: ProgramType } = ProgramWithRelationsOrm,
 > = StrictOmit<ProgramT, 'type'> & { type: Typ };
 export type SpecificProgramSourceOrmType<
-  Typ extends MediaSourceType,
-  ProgramT extends { sourceType: MediaSourceType } = ProgramWithRelationsOrm,
+  Typ extends ProgramSourceType,
+  ProgramT extends { sourceType: ProgramSourceType } = ProgramWithRelationsOrm,
 > = StrictOmit<ProgramT, 'sourceType'> & { sourceType: Typ };
 
 export type SpecificProgramGroupingType<
@@ -170,7 +169,6 @@ export type ChannelWithRelations = Channel & {
   fillerContent?: ProgramWithRelations[];
   fillerShows?: ChannelFillerShow[];
   transcodeConfig?: TranscodeConfig;
-  subtitlePreferences?: ChannelSubtitlePreferences[];
 };
 
 export type ChannelOrmWithRelations = ChannelOrm & {
@@ -178,7 +176,6 @@ export type ChannelOrmWithRelations = ChannelOrm & {
   fillerContent?: ProgramWithRelationsOrm[];
   fillerShows?: ChannelFillerShow[];
   transcodeConfig?: TranscodeConfigOrm;
-  subtitlePreferences?: ChannelSubtitlePreferences[];
 };
 
 export type ChannelWithTranscodeConfig = MarkRequired<
@@ -212,11 +209,6 @@ export type ChannelFillerShowWithRelations = ChannelFillerShowOrm & {
 export type ChannelFillerShowWithContent = MarkRequired<
   ChannelFillerShowWithRelations,
   'fillerContent'
->;
-
-export type ChannelWithSubtitlePreferences = MarkRequired<
-  ChannelWithRelations,
-  'subtitlePreferences'
 >;
 
 export type ProgramWithExternalIds = ProgramDao & {

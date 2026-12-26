@@ -19,9 +19,11 @@ import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import serverPackage from '../package.json' with { type: 'json' };
 import { fileExists } from '../src/util/fsUtil.ts';
+import { grabEtvNext } from './download-ersatztv-next.ts';
 import { grabMeilisearch } from './download-meilisearch.ts';
+import { releaseArchiveEntries } from './releaseArchive.ts';
 
-const NODE_VERSION = '22.20.0';
+const NODE_VERSION = '22.23.4';
 
 const betterSqlite3ReleaseFmt =
   'https://github.com/WiseLibs/better-sqlite3/releases/download/v%s/better-sqlite3-v%s-node-v%s-%s-%s.tar.gz';
@@ -159,6 +161,20 @@ for (const arch of args.target) {
         console.log(`Meilisearch found at ${meilisearchBinaryPath}`);
       }
 
+      console.log(
+        `Downloading ersatztv-channel (platform ${osString}, arch ${archString})`,
+      );
+      const etvNext = await grabEtvNext(
+        `./bin/ersatztv-channel-${arch}`,
+        osString,
+        archString,
+      );
+      if (!etvNext) {
+        throw new Error('Could not download ersatztv-channel binary');
+      } else {
+        console.log(`ersatztv-channel found at ${etvNext.binaryPath}`);
+      }
+
       // Untar
       await new Promise((resolve, reject) => {
         const outstream = betterSqliteDlStream.data.pipe(
@@ -197,6 +213,7 @@ for (const arch of args.target) {
         execName += `-${version}`;
       }
       execName += `-${arch}`;
+      const releaseName = execName;
       if (arch.startsWith('windows')) {
         execName += '.exe';
       }
@@ -248,13 +265,18 @@ for (const arch of args.target) {
         });
 
         const outStream = createWriteStream(
-          `./bin/${execName}.${format}${targetIsWindows ? '' : '.gz'}`,
+          `./bin/${releaseName}.${format}${targetIsWindows ? '' : '.gz'}`,
         );
         archive.pipe(outStream);
-        archive.file(`./bin/${execName}`, { name: execName });
-        archive.file(`./bin/meilisearch-${arch}`, {
-          name: 'meilisearch' + (targetIsWindows ? '.exe' : ''),
+        const entries = releaseArchiveEntries(releaseName, targetIsWindows, {
+          tunarr: `./bin/${execName}`,
+          meilisearch: `./bin/meilisearch-${arch}`,
+          etvNext: etvNext.binaryPath,
+          etvNextCompanions: etvNext.companionPaths,
         });
+        for (const { source, name } of entries) {
+          archive.file(source, { name });
+        }
         await archive.finalize();
         await finishedPromise;
       }

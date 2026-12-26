@@ -1,4 +1,5 @@
 import type { channelListOptions } from '@/types/index.ts';
+import { Trans, useLingui } from '@lingui/react/macro';
 import {
   ContentCopy,
   CopyAll,
@@ -8,13 +9,12 @@ import {
   Tv,
 } from '@mui/icons-material';
 import { ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
-import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { Channel } from '@tunarr/types';
 import { isEmpty, trimEnd } from 'lodash-es';
 import type { SyntheticEvent } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { deleteApiChannelsByIdSessionsMutation } from '../../generated/@tanstack/react-query.gen.ts';
 import { invalidateTaggedQueries } from '../../helpers/queryUtil.ts';
 import { isNonEmptyString } from '../../helpers/util.ts';
@@ -30,6 +30,9 @@ type Props = {
   open: boolean;
   onClose: (e?: SyntheticEvent) => void;
   hideItems?: channelListOptions[];
+
+  // ID of the button that opens the menu, which names it for screen readers.
+  labelledBy?: string;
 };
 
 export const ChannelOptionsMenu = ({
@@ -38,6 +41,7 @@ export const ChannelOptionsMenu = ({
   open,
   onClose,
   hideItems,
+  labelledBy,
 }: Props) => {
   const { backendUri } = useSettings();
   const copyToClipboard = useCopyToClipboard();
@@ -62,6 +66,10 @@ export const ChannelOptionsMenu = ({
   );
 
   const duplicateChannelMutation = useCreateChannel();
+  // The menu stays mounted and hit-testable while it animates out, so a second
+  // click can land on "Duplicate Channel" before React re-renders. This ref
+  // closes that window the same way the bulk path does.
+  const duplicateInFlight = useRef(false);
 
   const handleClose = useCallback(
     (e: SyntheticEvent) => {
@@ -90,7 +98,7 @@ export const ChannelOptionsMenu = ({
         }}
         slotProps={{
           list: {
-            'aria-labelledby': 'channel-options-button',
+            'aria-labelledby': labelledBy,
           },
         }}
       >
@@ -207,12 +215,23 @@ export const ChannelOptionsMenu = ({
           <MenuItem
             onClick={(e) => {
               e.stopPropagation();
-              duplicateChannelMutation.mutate({
-                body: {
-                  type: 'copy',
-                  channelId,
+              if (duplicateInFlight.current) {
+                return;
+              }
+              duplicateInFlight.current = true;
+              duplicateChannelMutation.mutate(
+                {
+                  body: {
+                    type: 'copy',
+                    channelId,
+                  },
                 },
-              });
+                {
+                  onSettled: () => {
+                    duplicateInFlight.current = false;
+                  },
+                },
+              );
               handleClose(e);
             }}
           >

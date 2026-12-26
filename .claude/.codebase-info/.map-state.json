@@ -2,25 +2,27 @@
   "schemaVersion": 1,
   "tool": "codebase-mapper",
   "version": "2.15.10",
-  "mappedAt": "2026-10-09",
-  "gitCommit": "db827fe80a754b37582742980b09668968a8f8ea",
+  "mappedAt": "2026-11-26",
+  "gitCommit": "d6599fa7164637b7a15bd86c510fadb15dab137d",
   "documents": [
     "architecture.md",
     "database.md",
     "entry-points.md",
+    "etv-next.md",
     "media-sources.md",
     "scheduling-and-lineups.md",
     "streaming.md",
     "testing.md"
   ],
   "hashes": {
-    "INDEX.md": "8097e23cb999140a2e08bd21c8d0cac1ebfafe4b10b8a7a9d57b89613d64cc39",
-    "architecture.md": "5fdc9cad903a6400c2b6d78d31cadfc10fde2b65d6aeeaafa7fc1010a5dcb18e",
-    "database.md": "c9e51194ce6047f350dd217f367257b12c903fefb6e38a4c0fdc629484c96584",
-    "entry-points.md": "d800234c05c970f439dac3e7ea3d98042d62e2b0d2188120cd67e52f2f13e5f0",
+    "INDEX.md": "fb6185d91df15f5a74f7b1a0de19bec600d1fb7ec046c69173321f0bb5d92481",
+    "architecture.md": "90ba7b6e80e2a6392a67ea5af194688447daeab1dc23c46f7c5683deb29cb667",
+    "database.md": "c90d2f8840a0b5c29618cbb6e9f2bcb06e291a096dbaf53dbc1f84b9bea802fa",
+    "entry-points.md": "909a80c6e65afc64c0085d1f19b1c2bfde2277fc92925561ecea8e30785d0ba8",
+    "etv-next.md": "8066fb850be4a1a485001879b83b380eb0614a79e8d4d6f02b5ef9ff60805d67",
     "media-sources.md": "0ad4fc758833e4790d7c8e5ddcc054fe391d1b7fb12a98eb076166d6c4646862",
-    "scheduling-and-lineups.md": "5b722f04f5bbe0919499b9e6d3a0f974f8a018206508162cf32a0b9842d4a390",
-    "streaming.md": "af58b08237ee39048eef9e5819ad00563ca8154163dcfc66ed2ccabadd785db2",
-    "testing.md": "15cc62e7292a9c436e6f01ecc84f43d412a8e8085a50c49eb01ea9a6cfb1f124"
+    "scheduling-and-lineups.md": "a0430769d239cf393031d780f338cf3c2eb23710e07376d548b7d4f74e043912",
+    "streaming.md": "d98d4de47623d339921093d551b514c6f506635198ccbf0889480b8cc1f7887a",
+    "testing.md": "c9648ebefaddd02570ea10bfbfd3ec60100f1bb58d320e5e4c4f1b676edfd82e"
   }
 }

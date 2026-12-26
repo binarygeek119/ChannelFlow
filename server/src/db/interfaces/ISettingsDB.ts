@@ -8,13 +8,13 @@ import type {
   FeatureFlags,
   FfmpegSettings,
   HdhrSettings,
-  PlexStreamSettings,
   SystemSettings,
   XmlTvSettings,
 } from '@tunarr/types';
 import type {
   BackupSettings,
   GlobalMediaSourceSettings,
+  StreamSelectionSettings,
 } from '@tunarr/types/schemas';
 import type events from 'node:events';
 import type { DeepReadonly } from 'ts-essentials';
@@ -34,9 +34,9 @@ export interface ISettingsDB extends events.EventEmitter<SettingsChangeEvents> {
 
   hdhrSettings(): DeepReadonly<HdhrSettings>;
 
-  plexSettings(): DeepReadonly<PlexStreamSettings>;
-
   ffmpegSettings(): ReadableFfmpegSettings;
+
+  streamSelectionSettings(): DeepReadonly<StreamSelectionSettings>;
 
   globalMediaSourceSettings(): DeepReadonly<GlobalMediaSourceSettings>;
 

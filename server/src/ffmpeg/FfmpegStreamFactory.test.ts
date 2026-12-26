@@ -1,5 +1,4 @@
 import type { ContentBackedStreamLineupItem } from '@/db/derived_types/StreamLineup.ts';
-import type { IChannelDB } from '@/db/interfaces/IChannelDB.ts';
 import type {
   ISettingsDB,
   ReadableFfmpegSettings,
@@ -21,11 +20,18 @@ import { FrameState } from '@/ffmpeg/builder/state/FrameState.ts';
 import { FfmpegState } from '@/ffmpeg/builder/state/FfmpegState.ts';
 import type { FfmpegInfo, FfmpegVersionResult } from '@/ffmpeg/ffmpegInfo.ts';
 import type { StreamSelector } from '@/ffmpeg/StreamSelector.ts';
+import type { ChannelAssetResolver } from '@/services/ChannelAssetResolver.ts';
 import type { FeatureFlagService } from '@/services/FeatureFlagService.ts';
+import type { SessionConcatStreamMode } from '@tunarr/types/schemas';
 import type { StreamDetails, SubtitleStreamDetails } from '@/stream/types.ts';
-import { HttpStreamSource } from '@/stream/types.ts';
+import { FileStreamSource, HttpStreamSource } from '@/stream/types.ts';
 import type { SubtitlesInputSource } from '@/ffmpeg/builder/input/SubtitlesInputSource.ts';
 import type { VideoInputSource } from '@/ffmpeg/builder/input/VideoInputSource.ts';
+import {
+  AudioInputSource,
+  NullAudioInputSource,
+} from '@/ffmpeg/builder/input/AudioInputSource.ts';
+import type { FfprobeMediaInfo } from '@/types/ffmpeg.ts';
 import {
   StillImageStream,
   SubtitleMethods,
@@ -34,7 +40,10 @@ import { InfiniteLoopInputOption } from '@/ffmpeg/builder/options/input/Infinite
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration.js';
 import { describe, expect, test, vi } from 'vitest';
-import { FfmpegStreamFactory } from './FfmpegStreamFactory.ts';
+import {
+  FfmpegStreamFactory,
+  isPassthroughSession,
+} from './FfmpegStreamFactory.ts';
 
 vi.mock('@/util/serverUtil.ts', () => ({
   makeLocalUrl: (path: string) => `http://localhost:8000${path}`,
@@ -74,6 +83,8 @@ function makeTranscodeConfig(
     audioSampleRate: 48,
     audioVolumePercent: 100,
     audioLoudnormConfig: null,
+    fillerAudioVolumePercent: null,
+    fillerAudioLoudnormConfig: null,
     normalizeFrameRate: false,
     deinterlaceVideo: true,
     disableChannelOverlay: false,
@@ -93,7 +104,6 @@ function makeChannel(overrides: Partial<ChannelOrm> = {}): ChannelOrm {
     name: 'Test Channel',
     number: 1,
     streamMode: 'hls',
-    subtitlesEnabled: false,
     offline: { mode: 'pic' },
     duration: 0,
     groupTitle: null,
@@ -115,9 +125,6 @@ function makeFfmpegSettings(): ReadableFfmpegSettings {
     enableLogging: false,
     enableFileLogging: false,
     logLevel: 'warning',
-    languagePreferences: {
-      preferences: [{ iso6391: 'en', iso6392: 'eng', displayName: 'English' }],
-    },
     scalingAlgorithm: 'bicubic',
     deinterlaceFilter: 'none',
     hlsDirectOutputFormat: 'mpegts',
@@ -159,9 +166,11 @@ function makeStreamDetails(): StreamDetails {
   };
 }
 
-function makeLineupItem(): ContentBackedStreamLineupItem {
+function makeLineupItem(
+  type: ContentBackedStreamLineupItem['type'] = 'program',
+): ContentBackedStreamLineupItem {
   return {
-    type: 'program',
+    type,
     streamDuration: 30000,
     programBeginMs: 0,
     duration: 30000,
@@ -185,20 +194,18 @@ function createCapturingPipelineBuilderFactory(): {
   getCapturedHwAccel: () => string | undefined;
   getCapturedSubtitleInput: () => SubtitlesInputSource | null | undefined;
   getCapturedVideoInput: () => VideoInputSource | undefined;
+  getCapturedAudioInput: () => AudioInputSource | null | undefined;
 } {
   let capturedFrameState: FrameState | undefined;
   let capturedFfmpegState: FfmpegState | undefined;
   let capturedHwAccel: string | undefined;
   let capturedSubtitleInput: SubtitlesInputSource | null | undefined;
   let capturedVideoInput: VideoInputSource | undefined;
+  let capturedAudioInput: AudioInputSource | null | undefined;
 
   const factory: PipelineBuilderFactory = () => {
     const builderProxy: Record<string, unknown> = {};
-    for (const method of [
-      'setAudioInputSource',
-      'setWatermarkInputSource',
-      'setConcatInputSource',
-    ]) {
+    for (const method of ['setWatermarkInputSource', 'setConcatInputSource']) {
       builderProxy[method] = vi.fn().mockReturnValue(builderProxy);
     }
 
@@ -206,6 +213,13 @@ function createCapturingPipelineBuilderFactory(): {
       capturedVideoInput = input;
       return builderProxy;
     });
+
+    builderProxy.setAudioInputSource = vi.fn(
+      (input: AudioInputSource | null) => {
+        capturedAudioInput = input;
+        return builderProxy;
+      },
+    );
 
     builderProxy.setSubtitleInputSource = vi.fn(
       (input: SubtitlesInputSource | null) => {
@@ -243,12 +257,16 @@ function createCapturingPipelineBuilderFactory(): {
     getCapturedHwAccel: () => capturedHwAccel,
     getCapturedSubtitleInput: () => capturedSubtitleInput,
     getCapturedVideoInput: () => capturedVideoInput,
+    getCapturedAudioInput: () => capturedAudioInput,
   };
 }
 
-function makeMockFfmpegInfo(): FfmpegInfo {
+function makeMockFfmpegInfo(
+  probeFile: FfmpegInfo['probeFile'] = vi.fn().mockResolvedValue(undefined),
+): FfmpegInfo {
   return {
     getVersion: vi.fn().mockResolvedValue(mockFfmpegVersion),
+    probeFile,
   } as unknown as FfmpegInfo;
 }
 
@@ -261,12 +279,6 @@ function makeMockSettingsDB(
     }),
     ffmpegSettings: vi.fn().mockReturnValue(ffmpegSettings),
   } as unknown as ISettingsDB;
-}
-
-function makeMockChannelDB(): IChannelDB {
-  return {
-    getChannelSubtitlePreferences: vi.fn().mockResolvedValue([]),
-  } as unknown as IChannelDB;
 }
 
 function makeMockFeatureFlagService(
@@ -286,7 +298,19 @@ function makeMockStreamSelector(
       audioStream: { index: 1, codec: 'aac', channels: 2 },
       subtitleStream,
     })),
+    selectSubtitleStream: vi
+      .fn()
+      .mockImplementation(async () => subtitleStream),
   } as unknown as StreamSelector;
+}
+
+function makeMockChannelAssetResolver(): ChannelAssetResolver {
+  return {
+    resolveImageAsset: vi.fn((raw: string | undefined) => Promise.resolve(raw)),
+    resolveSoundtrackAsset: vi.fn((raw: string | undefined) =>
+      Promise.resolve(raw),
+    ),
+  } as unknown as ChannelAssetResolver;
 }
 
 describe('FfmpegStreamFactory', () => {
@@ -304,9 +328,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(ffmpegSettings),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -345,9 +369,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(ffmpegSettings),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -386,9 +410,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(ffmpegSettings),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -428,9 +452,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(ffmpegSettings),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -462,9 +486,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(ffmpegSettings),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -498,9 +522,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(ffmpegSettings),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -523,6 +547,19 @@ describe('FfmpegStreamFactory', () => {
   describe('passthrough mode (HlsDirectV2 / remux)', () => {
     const hlsDirectV2Format = HlsDirectOutputFormat(defaultHlsOptions);
 
+    test('isPassthroughSession identifies remux and HlsDirectV2', () => {
+      expect(isPassthroughSession(hlsDirectV2Format)).toBe(true);
+      expect(isPassthroughSession(MpegTsOutputFormat, { mode: 'remux' })).toBe(
+        true,
+      );
+      expect(isPassthroughSession(HlsOutputFormat(defaultHlsOptions))).toBe(
+        false,
+      );
+      expect(
+        isPassthroughSession(MpegTsOutputFormat, { mode: 'transcode' }),
+      ).toBe(false);
+    });
+
     function createPassthroughSut(
       configOverrides: Partial<TranscodeConfigOrm> = {},
       streamDetails?: StreamDetails,
@@ -534,9 +571,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(makeFfmpegSettings()),
         capturing.factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         config,
         makeChannel(),
       );
@@ -755,8 +792,73 @@ describe('FfmpegStreamFactory', () => {
     });
   });
 
+  describe('filler audio levels', () => {
+    const channelLoudnorm = { i: -24, lra: 7, tp: -2 };
+    const fillerLoudnorm = { i: -30, lra: 7, tp: -2 };
+
+    async function captureAudioState(
+      type: ContentBackedStreamLineupItem['type'],
+    ) {
+      const { factory, getCapturedAudioInput } =
+        createCapturingPipelineBuilderFactory();
+      const sut = new FfmpegStreamFactory(
+        makeMockFfmpegInfo(),
+        makeMockSettingsDB(makeFfmpegSettings()),
+        factory,
+        makeMockFeatureFlagService(),
+        makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
+        makeTranscodeConfig({
+          audioVolumePercent: 100,
+          audioLoudnormConfig: channelLoudnorm,
+          fillerAudioVolumePercent: 50,
+          fillerAudioLoudnormConfig: fillerLoudnorm,
+        }),
+        makeChannel(),
+      );
+
+      await sut.createStreamSession({
+        stream: {
+          source: new HttpStreamSource('http://example.com/video.ts'),
+          details: makeStreamDetails(),
+        },
+        options: {
+          startTime: dayjs.duration(0),
+          duration: dayjs.duration({ seconds: 30 }),
+          // A fresh object, because FfmpegState mutates the shared constant.
+          outputFormat: { type: 'mpegts' as const },
+          ptsOffset: 0,
+          realtime: true,
+          streamMode: 'hls',
+        },
+        lineupItem: makeLineupItem(type),
+      });
+
+      return getCapturedAudioInput()?.desiredState;
+    }
+
+    test('programs use the channel levels', async () => {
+      const state = await captureAudioState('program');
+
+      expect(state?.audioVolume).toBe(100);
+      expect(state?.loudnormConfig).toEqual(channelLoudnorm);
+    });
+
+    test.each(['commercial', 'fallback'] as const)(
+      '%s items use the filler levels',
+      async (type) => {
+        const state = await captureAudioState(type);
+
+        expect(state?.audioVolume).toBe(50);
+        expect(state?.loudnormConfig).toEqual(fillerLoudnorm);
+      },
+    );
+  });
+
   describe('audio renditions', () => {
-    function makeMultiAudioStreamDetails(): StreamDetails {
+    function makeMultiAudioStreamDetails(
+      defaults: [boolean, boolean] = [false, false],
+    ): StreamDetails {
       return {
         ...makeStreamDetails(),
         audioDetails: [
@@ -766,6 +868,7 @@ describe('FfmpegStreamFactory', () => {
             index: 1,
             language: 'Japanese',
             languageCodeISO6392: 'jpn',
+            default: defaults[0],
           },
           {
             codec: 'aac',
@@ -773,6 +876,7 @@ describe('FfmpegStreamFactory', () => {
             index: 2,
             language: 'English',
             languageCodeISO6392: 'eng',
+            default: defaults[1],
           },
         ],
       };
@@ -783,9 +887,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(makeFfmpegSettings()),
         createCapturingPipelineBuilderFactory().factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         makeTranscodeConfig(),
         makeChannel(),
       );
@@ -833,6 +937,173 @@ describe('FfmpegStreamFactory', () => {
         'eng',
       ]);
     });
+
+    function createPassthroughSession(details: StreamDetails) {
+      return makeSut().createStreamSession({
+        stream: {
+          source: new HttpStreamSource('http://example.com/video.ts'),
+          details,
+        },
+        options: {
+          startTime: dayjs.duration(0),
+          duration: dayjs.duration({ seconds: 30 }),
+          outputFormat: HlsDirectOutputFormat(defaultHlsOptions),
+          ptsOffset: 0,
+          realtime: true,
+          streamMode: 'hls_direct_v2',
+        },
+        lineupItem: makeLineupItem(),
+      });
+    }
+
+    test('passthrough mode defaults to the first track when none is flagged', async () => {
+      const result = await createPassthroughSession(
+        makeMultiAudioStreamDetails(),
+      );
+
+      expect(result?.renditions.audio.map((r) => r.default)).toEqual([
+        true,
+        false,
+      ]);
+    });
+
+    test('passthrough mode defaults only to the source-flagged track', async () => {
+      const result = await createPassthroughSession(
+        makeMultiAudioStreamDetails([false, true]),
+      );
+
+      expect(result?.renditions.audio.map((r) => r.default)).toEqual([
+        false,
+        true,
+      ]);
+    });
+
+    test('passthrough mode marks one default when several tracks are flagged', async () => {
+      const result = await createPassthroughSession(
+        makeMultiAudioStreamDetails([true, true]),
+      );
+
+      expect(result?.renditions.audio.map((r) => r.default)).toEqual([
+        true,
+        false,
+      ]);
+    });
+  });
+
+  describe('offline fallback soundtrack', () => {
+    function makeProbe(streams: FfprobeMediaInfo['streams']): FfprobeMediaInfo {
+      return {
+        streams,
+        format: {
+          nb_streams: streams.length,
+          format_name: 'mp3',
+          duration: 180,
+          size: 1000,
+          bit_rate: 128000,
+        },
+      };
+    }
+
+    const coverArt = {
+      index: 0,
+      codec_type: 'video',
+      codec_name: 'mjpeg',
+      width: 500,
+      height: 500,
+      coded_width: 500,
+      coded_height: 500,
+    } as FfprobeMediaInfo['streams'][number];
+
+    const coverArtAndAudio = makeProbe([
+      coverArt,
+      {
+        index: 1,
+        codec_type: 'audio',
+        codec_name: 'mp3',
+        channels: 2,
+      } as FfprobeMediaInfo['streams'][number],
+    ]);
+
+    async function runOffline(
+      soundtrack: string | undefined,
+      probeFile: FfmpegInfo['probeFile'],
+    ) {
+      const { factory, getCapturedAudioInput, getCapturedFrameState } =
+        createCapturingPipelineBuilderFactory();
+      const sut = new FfmpegStreamFactory(
+        makeMockFfmpegInfo(probeFile),
+        makeMockSettingsDB(makeFfmpegSettings()),
+        factory,
+        makeMockFeatureFlagService(),
+        makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
+        makeTranscodeConfig(),
+        makeChannel({ offline: { mode: 'pic', soundtrack } }),
+      );
+
+      await sut.createPlaceholderSession({
+        kind: 'offline',
+        duration: dayjs.duration({ minutes: 30 }),
+        outputFormat: MpegTsOutputFormat,
+      });
+
+      return {
+        audioInput: getCapturedAudioInput(),
+        frameState: getCapturedFrameState(),
+      };
+    }
+
+    test('loops the soundtrack from its probed audio stream', async () => {
+      const url = 'http://localhost:8000/uploads/audio/theme.mp3';
+      const probeFile = vi.fn().mockResolvedValue(coverArtAndAudio);
+
+      const { audioInput, frameState } = await runOffline(url, probeFile);
+
+      expect(probeFile).toHaveBeenCalledWith(url, expect.any(Number));
+      expect(audioInput?.source).toBeInstanceOf(HttpStreamSource);
+      expect(audioInput?.path).toBe(`cache:${url}`);
+      expect(audioInput?.streams[0]?.index).toBe(1);
+      expect(frameState?.infiniteLoop).toBe(true);
+    });
+
+    test('reads a local path as a file source', async () => {
+      const { audioInput } = await runOffline(
+        '/media/theme.mp3',
+        vi.fn().mockResolvedValue(coverArtAndAudio),
+      );
+
+      expect(audioInput?.source).toBeInstanceOf(FileStreamSource);
+      expect(audioInput?.path).toBe('/media/theme.mp3');
+    });
+
+    test('uses placeholder audio when no soundtrack is set', async () => {
+      const probeFile = vi.fn();
+
+      const { audioInput } = await runOffline(undefined, probeFile);
+
+      expect(probeFile).not.toHaveBeenCalled();
+      expect(audioInput).toBeInstanceOf(NullAudioInputSource);
+    });
+
+    test('uses placeholder audio when the probe fails', async () => {
+      const { audioInput } = await runOffline(
+        '/media/missing.mp3',
+        vi.fn().mockRejectedValue(new Error('No such file')),
+      );
+
+      expect(audioInput).toBeInstanceOf(NullAudioInputSource);
+    });
+
+    test('uses placeholder audio when the file has no audio stream', async () => {
+      const videoOnly = makeProbe([coverArt]);
+
+      const { audioInput } = await runOffline(
+        '/media/cover.jpg',
+        vi.fn().mockResolvedValue(videoOnly),
+      );
+
+      expect(audioInput).toBeInstanceOf(NullAudioInputSource);
+    });
   });
 
   describe('audio-only programs', () => {
@@ -852,9 +1123,9 @@ describe('FfmpegStreamFactory', () => {
         makeMockFfmpegInfo(),
         makeMockSettingsDB(makeFfmpegSettings()),
         factory,
-        makeMockChannelDB(),
         makeMockFeatureFlagService(),
         makeMockStreamSelector(),
+        makeMockChannelAssetResolver(),
         makeTranscodeConfig(),
         makeChannel(),
       );
@@ -954,11 +1225,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
           makeMockStreamSelector(textSubtitleStream),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -997,11 +1268,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService({ webvttSidecarEnabled: false }),
           makeMockStreamSelector(textSubtitleStream),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -1034,11 +1305,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
           makeMockStreamSelector(imageSubtitleStream),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -1063,42 +1334,6 @@ describe('FfmpegStreamFactory', () => {
         expect(result!.renditions.subtitle).toBeUndefined();
       });
 
-      test('skips subtitles when channel.subtitlesEnabled is false', async () => {
-        const config = makeTranscodeConfig();
-        const capturing = createCapturingPipelineBuilderFactory();
-
-        const sut = new FfmpegStreamFactory(
-          makeMockFfmpegInfo(),
-          makeMockSettingsDB(makeFfmpegSettings()),
-          capturing.factory,
-          makeMockChannelDB(),
-          makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
-          makeMockStreamSelector(textSubtitleStream),
-          config,
-          makeChannel({ subtitlesEnabled: false }),
-        );
-
-        const result = await sut.createStreamSession({
-          stream: {
-            source: new HttpStreamSource('http://example.com/video.ts'),
-            details: makeStreamDetails(),
-          },
-          options: {
-            startTime: dayjs.duration(0),
-            duration: dayjs.duration({ seconds: 30 }),
-            outputFormat: { type: 'mpegts' as const },
-            ptsOffset: 0,
-            realtime: true,
-            streamMode: 'hls',
-          },
-          lineupItem: makeLineupItem(),
-        });
-
-        const subtitleInput = capturing.getCapturedSubtitleInput();
-        expect(subtitleInput).toBeNull();
-        expect(result!.renditions.subtitle).toBeUndefined();
-      });
-
       test('skips subtitles when stream selector returns no subtitle', async () => {
         const config = makeTranscodeConfig();
         const capturing = createCapturingPipelineBuilderFactory();
@@ -1107,11 +1342,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
           makeMockStreamSelector(null),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -1143,11 +1378,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
           makeMockStreamSelector(externalSubtitleStream),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -1208,11 +1443,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
           makeMockStreamSelector(extractedEmbeddedStream),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         await sut.createStreamSession({
@@ -1255,19 +1490,72 @@ describe('FfmpegStreamFactory', () => {
         const capturing = createCapturingPipelineBuilderFactory();
         const details = makeStreamDetails();
         details.subtitleDetails = [textSubtitleStream];
+        const streamSelector = makeMockStreamSelector(textSubtitleStream);
 
         const sut = new FfmpegStreamFactory(
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService(),
-          makeMockStreamSelector(),
+          streamSelector,
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
+          stream: {
+            source: new HttpStreamSource('http://example.com/video.ts'),
+            details,
+          },
+          options: {
+            startTime: dayjs.duration(0),
+            duration: dayjs.duration({ seconds: 30 }),
+            outputFormat: hlsDirectV2Format,
+            ptsOffset: 0,
+            realtime: true,
+            streamMode: 'hls',
+          },
+          lineupItem: makeLineupItem(),
+        });
+
+        // Passthrough muxes embedded text subs straight from the container, so
+        // it must tell the selector to skip extraction.
+        expect(streamSelector.selectSubtitleStream).toHaveBeenCalledWith(
+          expect.objectContaining({ hints: { preferTextBased: true } }),
+        );
+
+        const subtitleInput = capturing.getCapturedSubtitleInput();
+        expect(subtitleInput).not.toBeNull();
+        expect(subtitleInput!.method).toBe(SubtitleMethods.Convert);
+        expect(result!.renditions.subtitle).toEqual({
+          language: 'eng',
+          languageName: 'English',
+          default: true,
+          forced: false,
+          title: 'English SRT',
+        });
+      });
+
+      test('still selects subtitles when the source has no audio streams', async () => {
+        const config = makeTranscodeConfig();
+        const capturing = createCapturingPipelineBuilderFactory();
+        const details = makeStreamDetails();
+        details.subtitleDetails = [textSubtitleStream];
+        details.audioDetails = undefined;
+
+        const sut = new FfmpegStreamFactory(
+          makeMockFfmpegInfo(),
+          makeMockSettingsDB(makeFfmpegSettings()),
+          capturing.factory,
+          makeMockFeatureFlagService({ webvttSidecarEnabled: true }),
+          makeMockStreamSelector(textSubtitleStream),
+          makeMockChannelAssetResolver(),
+          config,
+          makeChannel(),
+        );
+
+        await sut.createStreamSession({
           stream: {
             source: new HttpStreamSource('http://example.com/video.ts'),
             details,
@@ -1286,13 +1574,6 @@ describe('FfmpegStreamFactory', () => {
         const subtitleInput = capturing.getCapturedSubtitleInput();
         expect(subtitleInput).not.toBeNull();
         expect(subtitleInput!.method).toBe(SubtitleMethods.Convert);
-        expect(result!.renditions.subtitle).toEqual({
-          language: 'eng',
-          languageName: 'English',
-          default: true,
-          forced: false,
-          title: 'English SRT',
-        });
       });
 
       test('skips image-based subtitles (cannot sidecar or burn)', async () => {
@@ -1305,49 +1586,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService(),
           makeMockStreamSelector(),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
-        );
-
-        const result = await sut.createStreamSession({
-          stream: {
-            source: new HttpStreamSource('http://example.com/video.ts'),
-            details,
-          },
-          options: {
-            startTime: dayjs.duration(0),
-            duration: dayjs.duration({ seconds: 30 }),
-            outputFormat: hlsDirectV2Format,
-            ptsOffset: 0,
-            realtime: true,
-            streamMode: 'hls',
-          },
-          lineupItem: makeLineupItem(),
-        });
-
-        const subtitleInput = capturing.getCapturedSubtitleInput();
-        expect(subtitleInput).toBeNull();
-        expect(result!.renditions.subtitle).toBeUndefined();
-      });
-
-      test('skips subtitles when channel.subtitlesEnabled is false', async () => {
-        const config = makeTranscodeConfig();
-        const capturing = createCapturingPipelineBuilderFactory();
-        const details = makeStreamDetails();
-        details.subtitleDetails = [textSubtitleStream];
-
-        const sut = new FfmpegStreamFactory(
-          makeMockFfmpegInfo(),
-          makeMockSettingsDB(makeFfmpegSettings()),
-          capturing.factory,
-          makeMockChannelDB(),
-          makeMockFeatureFlagService(),
-          makeMockStreamSelector(),
-          config,
-          makeChannel({ subtitlesEnabled: false }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -1381,11 +1624,11 @@ describe('FfmpegStreamFactory', () => {
           makeMockFfmpegInfo(),
           makeMockSettingsDB(makeFfmpegSettings()),
           capturing.factory,
-          makeMockChannelDB(),
           makeMockFeatureFlagService(),
           makeMockStreamSelector(),
+          makeMockChannelAssetResolver(),
           config,
-          makeChannel({ subtitlesEnabled: true }),
+          makeChannel(),
         );
 
         const result = await sut.createStreamSession({
@@ -1409,5 +1652,218 @@ describe('FfmpegStreamFactory', () => {
         expect(result!.renditions.subtitle).toBeUndefined();
       });
     });
+  });
+});
+
+/**
+ * A builder factory that records which concat pipeline the factory asked for.
+ *
+ * `hlsWrap` copies every stream through to MPEG-TS; `concat` builds a full
+ * encode. Which one a mode gets is the whole question here, and it is
+ * invisible from the returned session.
+ */
+function createConcatRecordingBuilderFactory(): {
+  factory: PipelineBuilderFactory;
+  getCalledMethod: () => 'hlsWrap' | 'concat' | undefined;
+} {
+  let calledMethod: 'hlsWrap' | 'concat' | undefined;
+
+  const pipeline = {
+    getCommandArgs: () => [],
+    getCommandEnvironment: () => ({}),
+    inputs: {},
+    steps: [],
+    setInputs: vi.fn(),
+  };
+
+  const factory: PipelineBuilderFactory = () => {
+    const builderProxy: Record<string, unknown> = {};
+    for (const method of [
+      'setVideoInputSource',
+      'setAudioInputSource',
+      'setWatermarkInputSource',
+      'setSubtitleInputSource',
+      'setConcatInputSource',
+      'setHardwareAccelerationMode',
+    ]) {
+      builderProxy[method] = vi.fn().mockReturnValue(builderProxy);
+    }
+
+    builderProxy.build = vi.fn().mockResolvedValue({
+      hlsWrap: () => {
+        calledMethod = 'hlsWrap';
+        return pipeline;
+      },
+      concat: () => {
+        calledMethod = 'concat';
+        return pipeline;
+      },
+    } as unknown as PipelineBuilder);
+
+    return builderProxy as ReturnType<PipelineBuilderFactory>;
+  };
+
+  return { factory, getCalledMethod: () => calledMethod };
+}
+
+function runConcatSession(mode: SessionConcatStreamMode) {
+  const { factory, getCalledMethod } = createConcatRecordingBuilderFactory();
+  const sut = new FfmpegStreamFactory(
+    makeMockFfmpegInfo(),
+    makeMockSettingsDB(makeFfmpegSettings()),
+    factory,
+    makeMockFeatureFlagService(),
+    makeMockStreamSelector(),
+    makeMockChannelAssetResolver(),
+    makeTranscodeConfig(),
+    makeChannel(),
+  );
+
+  return sut
+    .createConcatSession('http://localhost:8000/stream.m3u8', {
+      mode,
+      outputFormat: MpegTsOutputFormat,
+    })
+    .then(() => getCalledMethod());
+}
+
+describe('createConcatSession', () => {
+  test.each([
+    'hls_concat',
+    'hls_direct_concat',
+    'hls_direct_v2_concat',
+    'etv_next_concat',
+  ] as const)('remuxes a %s child rather than re-encoding it', async (mode) => {
+    await expect(runConcatSession(mode)).resolves.toBe('hlsWrap');
+  });
+
+  test('encodes an mpegts_concat child, which has no HLS to wrap', async () => {
+    await expect(runConcatSession('mpegts_concat')).resolves.toBe('concat');
+  });
+});
+
+describe('watermark resolution defense-in-depth', () => {
+  test('resolves options.watermark through ChannelAssetResolver and falls back to default logo when rejected', async () => {
+    let capturedWatermark: { path: string } | null = null;
+    const factory: PipelineBuilderFactory = () => {
+      const proxy: Record<string, unknown> = {};
+      for (const method of [
+        'setVideoInputSource',
+        'setAudioInputSource',
+        'setSubtitleInputSource',
+        'setConcatInputSource',
+        'setHardwareAccelerationMode',
+      ]) {
+        proxy[method] = vi.fn().mockReturnValue(proxy);
+      }
+      proxy.setWatermarkInputSource = vi.fn((src: { path: string } | null) => {
+        capturedWatermark = src;
+        return proxy;
+      });
+      proxy.build = vi.fn().mockResolvedValue({
+        build: vi.fn().mockReturnValue({
+          getCommandArgs: () => [],
+          getCommandEnvironment: () => ({}),
+        }),
+      } as unknown as PipelineBuilder);
+      return proxy as ReturnType<PipelineBuilderFactory>;
+    };
+
+    const channelAssetResolver = {
+      resolveImageAsset: vi.fn().mockResolvedValue(undefined),
+      resolveSoundtrackAsset: vi.fn().mockResolvedValue(undefined),
+    } as unknown as ChannelAssetResolver;
+
+    const sut = new FfmpegStreamFactory(
+      makeMockFfmpegInfo(),
+      makeMockSettingsDB(makeFfmpegSettings()),
+      factory,
+      makeMockFeatureFlagService(),
+      makeMockStreamSelector(),
+      channelAssetResolver,
+      makeTranscodeConfig(),
+      makeChannel(),
+    );
+
+    await sut.createStreamSession({
+      stream: {
+        source: new HttpStreamSource('http://example.com/video.ts'),
+        details: makeStreamDetails(),
+      },
+      options: {
+        startTime: dayjs.duration(0),
+        duration: dayjs.duration({ seconds: 30 }),
+        outputFormat: MpegTsOutputFormat,
+        ptsOffset: 0,
+        realtime: true,
+        streamMode: 'hls',
+        watermark: {
+          enabled: true,
+          url: 'file:///etc/passwd',
+          position: 'bottom-right',
+          width: 10,
+          verticalMargin: 5,
+          horizontalMargin: 5,
+          duration: 0,
+          opacity: 100,
+        },
+      },
+      lineupItem: makeLineupItem(),
+    });
+
+    expect(channelAssetResolver.resolveImageAsset).toHaveBeenCalledWith(
+      'file:///etc/passwd',
+    );
+    expect(capturedWatermark).not.toBeNull();
+    expect((capturedWatermark as unknown as { path: string }).path).toContain(
+      '/images/tunarr.png',
+    );
+  });
+
+  test('offline session resolves offline.picture and offline.soundtrack via ChannelAssetResolver and falls back when rejected', async () => {
+    const probeFile = vi.fn();
+    const { factory, getCapturedVideoInput } =
+      createCapturingPipelineBuilderFactory();
+
+    const channelAssetResolver = {
+      resolveImageAsset: vi.fn().mockResolvedValue(undefined),
+      resolveSoundtrackAsset: vi.fn().mockResolvedValue(undefined),
+    } as unknown as ChannelAssetResolver;
+
+    const sut = new FfmpegStreamFactory(
+      makeMockFfmpegInfo(probeFile),
+      makeMockSettingsDB(makeFfmpegSettings()),
+      factory,
+      makeMockFeatureFlagService(),
+      makeMockStreamSelector(),
+      channelAssetResolver,
+      makeTranscodeConfig(),
+      makeChannel({
+        offline: {
+          mode: 'pic',
+          picture: 'file:///etc/passwd',
+          soundtrack: 'file:///etc/shadow',
+        },
+      }),
+    );
+
+    await sut.createPlaceholderSession({
+      type: 'offline',
+      duration: dayjs.duration({ seconds: 30 }),
+      outputFormat: MpegTsOutputFormat,
+      ptsOffset: 0,
+      realtime: true,
+    });
+
+    expect(channelAssetResolver.resolveImageAsset).toHaveBeenCalledWith(
+      'file:///etc/passwd',
+    );
+    expect(channelAssetResolver.resolveSoundtrackAsset).toHaveBeenCalledWith(
+      'file:///etc/shadow',
+    );
+    expect(probeFile).not.toHaveBeenCalled();
+    expect(getCapturedVideoInput()?.path).toContain(
+      '/images/generic-offline-screen.png',
+    );
   });
 });

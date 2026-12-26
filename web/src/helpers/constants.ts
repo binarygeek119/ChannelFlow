@@ -38,7 +38,8 @@ export const DefaultChannel: MarkOptional<
   },
   programCount: 0,
   streamMode: 'hls',
-  subtitlesEnabled: false,
+  useEtvNext: false,
+  streamSelectionProfileId: null,
 } as const;
 
 export const TranscodeResolutionOptions = [
@@ -66,6 +67,4 @@ export const Local = 'local';
 export const AlphanumericCharCodes = [
   '#'.charCodeAt(0),
   ...range('a'.charCodeAt(0), 'z'.charCodeAt(0) + 1),
-]; // magic number for top bar padding; TODO: calc it off ref
-
-export const TopBarPadddingPx = 64;
+];

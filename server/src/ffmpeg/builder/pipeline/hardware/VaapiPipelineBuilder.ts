@@ -299,7 +299,16 @@ export class VaapiPipelineBuilder extends SoftwarePipelineBuilder {
         }
       }
 
-      // Color params
+      // Keep SDR color signaling stable across clips, including partially tagged inputs.
+      // Use VPP conversion rather than relabeling encoded pixels.
+      const normalizeSdrColor =
+        !this.context.pipelineOptions.disableHardwareFilters &&
+        this.ffmpegState.encoderHwAccelMode ===
+          HardwareAccelerationMode.Vaapi &&
+        pixelFormat.bitDepth === 8 &&
+        isVideoPipelineContext(this.context) &&
+        !isHdrContent(this.context.videoStream);
+      let colorConverted = false;
 
       if (
         this.ffmpegState.encoderHwAccelMode === HardwareAccelerationMode.None
@@ -331,7 +340,8 @@ export class VaapiPipelineBuilder extends SoftwarePipelineBuilder {
         }
 
         if (currentState.frameDataLocation === FrameDataLocation.Hardware) {
-          steps.push(new VaapiFormatFilter(pixelFormat));
+          steps.push(new VaapiFormatFilter(pixelFormat, 64, normalizeSdrColor));
+          colorConverted = normalizeSdrColor;
           needsVaapiSetFormat = false;
         } else if (
           this.ffmpegState.encoderHwAccelMode === HardwareAccelerationMode.Vaapi
@@ -349,6 +359,9 @@ export class VaapiPipelineBuilder extends SoftwarePipelineBuilder {
         currentState.frameDataLocation === FrameDataLocation.Software
       ) {
         steps.push(new HardwareUploadVaapiFilter(needsVaapiSetFormat));
+      }
+      if (normalizeSdrColor && !colorConverted) {
+        steps.push(new VaapiFormatFilter(pixelFormat, 64, true));
       }
     }
 
@@ -384,10 +397,16 @@ export class VaapiPipelineBuilder extends SoftwarePipelineBuilder {
 
     let filter: FilterOption | undefined;
     if (!pipelineOptions.disableHardwareFilters) {
-      filter = match(this.selectHardwareTonemap())
-        .with('opencl', () => new TonemapOpenclFilter(currentState))
-        .with('vaapi', () => new TonemapVaapiFilter(currentState))
-        .otherwise(() => undefined);
+      switch (this.selectHardwareTonemap()) {
+        case 'opencl':
+          filter = new TonemapOpenclFilter(currentState);
+          break;
+        case 'vaapi':
+          filter = new TonemapVaapiFilter(currentState);
+          break;
+        case undefined:
+          break;
+      }
     }
 
     if (filter) {
@@ -612,13 +631,13 @@ export class VaapiPipelineBuilder extends SoftwarePipelineBuilder {
 
     const watermarkInput = this.watermarkInputSource!;
 
-    for (const watermark of watermarkInput.streams ?? []) {
-      if (watermark.inputKind !== 'stillimage') {
-        watermarkInput.addOption(new DoNotIgnoreLoopInputOption());
-      } else if (isDefined(head(watermarkInput.watermark.fadeConfig))) {
-        // TODO: Needs hwaccel option here
-        watermarkInput.addOption(new InfiniteLoopInputOption());
-      }
+    if (watermarkInput.watermark.animated) {
+      // The GIF demuxer rejects `-loop`, so an animated image loops through
+      // its own loop count even when it fades.
+      watermarkInput.addOption(new DoNotIgnoreLoopInputOption());
+    } else if (isDefined(head(watermarkInput.watermark.fadeConfig))) {
+      // TODO: Needs hwaccel option here
+      watermarkInput.addOption(new InfiniteLoopInputOption());
     }
 
     if (!watermarkInput.watermark.fixedSize) {

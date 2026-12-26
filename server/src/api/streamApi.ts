@@ -2,6 +2,8 @@ import type { ChannelOrm } from '@/db/schema/Channel.js';
 import type { BaseHlsSession } from '@/stream/hls/BaseHlsSession.js';
 import { HlsPlaylistCreator } from '@/stream/hls/HlsPlaylistCreator.js';
 import type { HlsSession } from '@/stream/hls/HlsSession.js';
+import { routesToEtvNext } from '@/stream/etv/EtvNextRouting.js';
+import { SubtitleWindowRegex } from '@/stream/hls/HlsSubtitlePlaylist.js';
 import { VideoStream } from '@/stream/VideoStream.js';
 import type { Result } from '@/types/result.js';
 import { TruthyQueryParam } from '@/types/schemas.js';
@@ -12,7 +14,10 @@ import { LoggerFactory } from '@/util/logging/LoggerFactory.js';
 import { makeLocalUrl } from '@/util/serverUtil.js';
 import fastifyStatic from '@fastify/static';
 import type { StreamConnectionDetails } from '@tunarr/types/api';
-import { ChannelStreamModeSchema } from '@tunarr/types/schemas';
+import {
+  ChannelStreamModeSchema,
+  SessionStreamModeSchema,
+} from '@tunarr/types/schemas';
 import dayjs from 'dayjs';
 import type { FastifyReply } from 'fastify';
 import { isArray, isNil, isNumber, isUndefined } from 'lodash-es';
@@ -20,7 +25,6 @@ import fs from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { format } from 'node:util';
-import { match } from 'ts-pattern';
 import { v4 } from 'uuid';
 import { isNextEnabled } from '@/services/NextTranscodingService.js';
 import z from 'zod/v4';
@@ -146,6 +150,12 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         return res.status(404).send('Channel not found.');
       }
 
+      // Fastify answers HEAD by draining the stream without closing it, so a
+      // viewer registered here would never be removed.
+      if (req.method === 'HEAD') {
+        return res.header('Content-Type', 'video/mp2t').send();
+      }
+
       const lineup = await req.serverCtx.channelDB.loadLineup(channel.uuid);
 
       const mode = req.query.streamMode ?? channel.streamMode;
@@ -197,27 +207,29 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           },
           {
             audioOnly: req.query.audioOnly,
-            sessionType: `${mode}_concat`,
+            sessionType: routesToEtvNext(
+              mode,
+              req.serverCtx.featureFlagService.get('ersatzTvNextEnabled'),
+              channel.useEtvNext ?? false,
+            )
+              ? 'etv_next_concat'
+              : `${mode}_concat`,
           },
         );
 
       if (sessionResult.isFailure()) {
-        return match(sessionResult.error.type)
-          .with('channel_not_found', () =>
-            res.status(404).send('Channel not found.'),
-          )
-          .with('generic_error', () =>
-            res.status(500).send('Unable to start session'),
-          )
-          .with('transcode_config_not_found', () =>
-            res.status(404).send('Transcode config not found'),
-          )
-          .with(undefined, () =>
-            res
+        switch (sessionResult.error.type) {
+          case 'channel_not_found':
+            return res.status(404).send('Channel not found.');
+          case 'generic_error':
+            return res.status(500).send('Unable to start session');
+          case 'transcode_config_not_found':
+            return res.status(404).send('Transcode config not found');
+          case undefined:
+            return res
               .status(500)
-              .send(`Unknown error occurred. Check logs for details`),
-          )
-          .exhaustive();
+              .send(`Unknown error occurred. Check logs for details`);
+        }
       }
 
       const session = sessionResult.get();
@@ -236,38 +248,44 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         new PassThrough({ allowHalfOpen: false }),
       );
 
+      const onSessionEnd = () => {
+        logger.debug(
+          { token, ip: req.ip, channel: req.params.id },
+          'Session end - closing response stream',
+        );
+        piped.end();
+      };
+
+      const onSessionCleanup = () => {
+        logger.debug(
+          { token, ip: req.ip, channel: req.params.id },
+          'Session cleanup - closing response stream',
+        );
+        piped.end();
+      };
+
+      const onSessionError = (error: unknown) => {
+        logger.error(
+          { token, ip: req.ip, channel: req.params.id, error },
+          'Session error - closing response stream',
+        );
+        piped.end();
+      };
+
+      session.on('end', onSessionEnd);
+      session.on('cleanup', onSessionCleanup);
+      session.on('error', onSessionError);
+
       piped.on('close', () => {
         logger.debug(
           { token, ip: req.ip, channel: req.params.id },
           'Concat request closed.',
         );
 
+        session.off('end', onSessionEnd);
+        session.off('cleanup', onSessionCleanup);
+        session.off('error', onSessionError);
         session.removeConnection(token);
-      });
-
-      session.on('end', () => {
-        logger.debug(
-          { token, ip: req.ip, channel: req.params.id },
-          'Session end - closing response stream',
-        );
-        piped.end();
-      });
-
-      session.on('cleanup', () => {
-        logger.debug(
-          { token, ip: req.ip, channel: req.params.id },
-          'Session cleanup - closing response stream',
-        );
-        piped.end();
-      });
-
-      // Close the request on error.
-      session.on('error', (error) => {
-        logger.error(
-          { token, ip: req.ip, channel: req.params.id, error },
-          'Session error - closing response stream',
-        );
-        piped.end();
       });
 
       return res.header('Content-Type', 'video/mp2t').send(piped);
@@ -339,7 +357,7 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
       schema: {
         hide: true,
         params: z.object({
-          sessionType: ChannelStreamModeSchema.refine(
+          sessionType: SessionStreamModeSchema.refine(
             (typ) => typ !== 'mpegts',
           ),
           id: z.uuid(),
@@ -351,6 +369,51 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
       },
     },
     async (req, res) => {
+      // The worker owns its output directory, so there is no playlist to trim
+      // and no segment accounting to keep — files are served as found. Its
+      // WebVTT already carries an X-TIMESTAMP-MAP computed against its own
+      // output offset, so Tunarr must not inject a second one.
+      if (req.params.sessionType === 'etv_next') {
+        const etvSession = req.serverCtx.sessionManager.getEtvNextSession(
+          req.params.id,
+        );
+
+        if (isUndefined(etvSession) || etvSession.stoppingOrStopped) {
+          return res.status(404).send('No session found');
+        }
+
+        if (!etvSession.isKnownConnection(req.ip)) {
+          etvSession.addConnection(req.ip, {
+            ip: req.ip,
+            userAgent: req.headers['user-agent'],
+          });
+        }
+        etvSession.recordHeartbeat(req.ip);
+
+        const { workingDirectory } = etvSession;
+        const filePath = resolve(workingDirectory, req.params.file);
+        if (!filePath.startsWith(workingDirectory + sep)) {
+          return res.status(400).send('Invalid file path');
+        }
+
+        // Teardown removes the directory while clients still poll it.
+        if (!(await fileExists(filePath))) {
+          return res.status(404).send('File not found');
+        }
+
+        if (req.params.file.endsWith('.m3u8')) {
+          const content = await fs.readFile(filePath);
+          return res.type('application/vnd.apple.mpegurl').send(content);
+        }
+
+        if (req.params.file.endsWith('.vtt')) {
+          const content = await fs.readFile(filePath, 'utf-8');
+          return res.type('text/vtt').send(content);
+        }
+
+        return res.sendFile(req.params.file, workingDirectory);
+      }
+
       let session: Maybe<BaseHlsSession>;
       switch (req.params.sessionType) {
         case 'hls':
@@ -406,10 +469,18 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           .send(playlist.playlist);
       }
 
+      if (req.params.file === 'subs.m3u8' && req.params.sessionType === 'hls') {
+        const playlist = await (
+          session as HlsSession
+        ).alignedSubtitlePlaylist();
+        return playlist === undefined
+          ? res.status(404).send('Subtitle playlist not found')
+          : res.type('application/vnd.apple.mpegurl').send(playlist);
+      }
+
       if (
         req.params.file === 'subs.m3u8' &&
-        (req.params.sessionType === 'hls' ||
-          req.params.sessionType === 'hls_direct_v2')
+        req.params.sessionType === 'hls_direct_v2'
       ) {
         const playlistResult = await (
           session as HlsSession
@@ -427,18 +498,27 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           .send(playlist.playlist);
       }
 
+      // Subtitle windows are built from the cue files on each request, so no
+      // file with this name exists on disk.
+      const windowSegment = req.params.file.match(SubtitleWindowRegex)?.[1];
+      if (windowSegment !== undefined && req.params.sessionType === 'hls') {
+        const vtt = await (session as HlsSession).subtitleWindow(
+          parseInt(windowSegment),
+        );
+        return vtt === undefined
+          ? res.status(404).send('Subtitle segment not found')
+          : res.type('text/vtt').send(injectTimestampMap(vtt));
+      }
+
+      // Everything below is a file ffmpeg wrote to the session directory.
       const filePath = resolve(session.workingDirectory, req.params.file);
       if (!filePath.startsWith(session.workingDirectory + sep)) {
         return res.status(400).send('Invalid file path');
       }
 
-      // A request for a missing segment must not move this client's position.
-      // Otherwise its next playlist is built around segments that are gone.
       if (!(await fileExists(filePath))) {
         return res.status(404).send('File not found');
       }
-
-      session.onSegmentRequested(req.ip, req.params.file);
 
       if (req.params.file.endsWith('.vtt')) {
         const content = await fs.readFile(filePath, 'utf-8');
@@ -468,11 +548,11 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         id: z.uuid().or(z.coerce.number()),
       }),
       querystring: z.object({
-        mode: ChannelStreamModeSchema.optional(),
+        mode: SessionStreamModeSchema.optional(),
         variant: TruthyQueryParam.optional()
           .default(false)
           .describe(
-            'For hls and hls_direct_v2, return the variant playlist instead of the master. The .ts wrapper uses this so ffmpeg reads only the muxed streams.',
+            'For hls and hls_direct_v2, return the variant playlist instead of the master. For etv_next, drop the subtitle rendition. The .ts wrapper uses this so ffmpeg reads only the muxed streams.',
           ),
       }),
     },
@@ -494,13 +574,30 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         channelId = req.params.id;
       }
 
-      let mode = req.query.mode;
-      if (isUndefined(mode)) {
-        channel ??= await req.serverCtx.channelDB.getChannel(req.params.id);
-        if (isNil(channel)) {
-          return res.status(404).send('Channel not found.');
+      // The backend comes from the flag and the channel's own opt-in, which
+      // lives on the channel row, so every request loads the channel. The
+      // concat child asks for etv_next by name, and that only happens when
+      // one of the two is already on.
+      channel ??= await req.serverCtx.channelDB.getChannel(req.params.id);
+      if (isNil(channel)) {
+        return res.status(404).send('Channel not found.');
+      }
+
+      let mode = req.query.mode ?? channel.streamMode;
+
+      const etvNextEnabled = req.serverCtx.featureFlagService.get(
+        'ersatzTvNextEnabled',
+      );
+      const channelUsesEtvNext = channel.useEtvNext ?? false;
+
+      if (mode === 'etv_next') {
+        if (!etvNextEnabled && !channelUsesEtvNext) {
+          return res
+            .status(400)
+            .send('The ErsatzTV next backend is not enabled for this channel.');
         }
-        mode = channel.streamMode;
+      } else if (routesToEtvNext(mode, etvNextEnabled, channelUsesEtvNext)) {
+        mode = 'etv_next';
       }
 
       // ErsatzTV-next is the default rendering pipeline.
@@ -709,6 +806,18 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         }
         case 'mpegts':
           return res.status(400).send();
+        case 'etv_next':
+          sessionResult = await req.serverCtx.sessionManager
+            .getOrCreateEtvNextSession(channelId, req.ip, connectionDetails)
+            .then((result) =>
+              result.map((session) => {
+                session.recordHeartbeat(req.ip);
+                return res
+                  .type('application/vnd.apple.mpegurl')
+                  .send(session.getMasterPlaylist(req.query.variant));
+              }),
+            );
+          break;
       }
 
       if (sessionResult.isFailure()) {

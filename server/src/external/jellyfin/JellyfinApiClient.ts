@@ -29,6 +29,7 @@ import type {
 import type { MediaSourceStatus, PagedResult } from '@tunarr/types/api';
 import type {
   JellyfinItem as ApiJellyfinItem,
+  JellyfinCollectionType,
   JellyfinItemFields,
   JellyfinItemKind,
   JellyfinItemSortBy,
@@ -43,7 +44,6 @@ import {
 } from '@tunarr/types/jellyfin';
 import type { AxiosRequestConfig } from 'axios';
 import axios, { isAxiosError } from 'axios';
-import dayjs from 'dayjs';
 import {
   compact,
   every,
@@ -126,6 +126,9 @@ const RequiredLibraryFields = [
   'OfficialRating',
   'MediaStreams',
   'MediaSources',
+  'ProductionLocations',
+  'CommunityRating',
+  'CriticRating',
 ];
 
 function getJellyfinAuthorization(
@@ -342,14 +345,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       sourceType: 'jellyfin',
       title: lib.Name,
       uuid: v4(),
-      childType: match(lib.CollectionType)
-        .returnType<Folder['childType']>()
-        .with('movies', () => 'movie')
-        .with('musicvideos', () => 'music_video')
-        .with('tvshows', () => 'show')
-        .with('music', () => 'artist')
-        .with('homevideos', () => 'other_video')
-        .otherwise(() => undefined),
+      childType: libraryChildType(lib.CollectionType),
     } satisfies Library;
   }
 
@@ -830,30 +826,42 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
     collectionId: string,
     pageSize: number = 50,
   ): AsyncIterable<ProgramOrFolder> {
-    const childCountResult = await this.getChildItemCount(collectionId, null);
-    if (childCountResult.isFailure()) {
-      throw childCountResult.error;
+    // A BoxSet's members are its direct children. A recursive query would also
+    // return every season and episode of each member series, which the
+    // collection scanner already reaches through the series. The Emby client
+    // lists collection items the same way.
+    let page = 0;
+    let totalCount = Number.MAX_SAFE_INTEGER;
+
+    while (page * pageSize < totalCount) {
+      const result = await this.getRawItems(
+        collectionId,
+        null,
+        [],
+        { offset: page * pageSize, limit: pageSize },
+        { recursive: false },
+      );
+
+      if (result.isFailure()) {
+        throw result.error;
+      }
+
+      const data = result.get();
+      totalCount = data.TotalRecordCount;
+      const items = data.Items ?? [];
+      if (items.length === 0) {
+        return;
+      }
+
+      for (const item of items) {
+        const converted = this.jelllyfinApiItemInjection(item);
+        if (converted) {
+          yield converted;
+        }
+      }
+
+      page++;
     }
-
-    const onItem = (item: ApiJellyfinItem) => {
-      return this.jelllyfinApiItemInjection(item);
-    };
-
-    yield* this.iterateChildren(
-      (page) =>
-        this.getRawItems(
-          collectionId,
-          null,
-          [],
-          {
-            offset: page * pageSize,
-            limit: pageSize,
-          },
-          {},
-        ),
-      childCountResult.get(),
-      onItem,
-    );
   }
 
   private async *getChildContents<ItemTypeT extends JellyfinItemKind, OutType>(
@@ -946,7 +954,10 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
         startIndex: 0,
         limit: 0,
         recursive: true,
-        includeItemTypes: itemType,
+        // /Artists/AlbumArtists only returns artists. Jellyfin 12 answers it
+        // with a total of 0 when includeItemTypes is also sent, which cut
+        // music scans to one page. getAlbumArtists does not send it either.
+        includeItemTypes: itemType === 'MusicArtist' ? undefined : itemType,
         // Must match getRawItems, or pagination undercounts libraries that
         // contain collections. See JellyfinGetItemsQuery#collapseBoxSetItems.
         collapseBoxSetItems: false,
@@ -1108,13 +1119,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
           mediaSourceId: this.options.mediaSource.uuid,
           libraryId: '',
           sourceType: 'jellyfin',
-          childType: match(f.CollectionType)
-            .returnType<Folder['childType']>()
-            .with('movies', () => 'movie')
-            .with('musicvideos', () => 'music_video')
-            .with('tvshows', () => 'show')
-            .with('music', () => 'artist')
-            .otherwise(() => undefined),
+          childType: folderChildType(f.CollectionType),
         }),
       )
       .otherwise(() => null);
@@ -1173,6 +1178,10 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       }),
       plot: movie.Overview ?? null,
       rating: movie.OfficialRating ?? null,
+      countries: movie.ProductionLocations?.map((loc) => ({ name: loc })) ?? [],
+      collections: [],
+      audienceRating: movie.CommunityRating ?? null,
+      criticRating: movie.CriticRating ?? null,
       sourceType: 'jellyfin',
       tagline: find(movie.Taglines, isNonEmptyString) ?? null,
       tags: movie.Tags?.filter(isNonEmptyString) ?? [],
@@ -1185,7 +1194,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       ),
       mediaSourceId: this.options.mediaSource.uuid,
       libraryId: '', // We can't know this at this point...
-      duration: movie.RunTimeTicks / 10_000,
+      duration: Math.floor(movie.RunTimeTicks / 10_000),
       externalId: movie.Id,
       artwork: compact([
         this.jellyfinArtworkProjection('poster', movie, 'Primary'),
@@ -1332,7 +1341,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
           chapterType: 'chapter',
           endTime: end,
           index: i,
-          startTime: chapter.StartPositionTicks! / 10_000,
+          startTime: Math.floor(chapter.StartPositionTicks! / 10_000),
           title: chapter.Name,
         });
       }
@@ -1341,7 +1350,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
     return {
       displayAspectRatio: videoStream?.AspectRatio ?? '',
       sampleAspectRatio: isAnamorphic ? '0:0' : '1:1',
-      duration: +dayjs.duration(Math.ceil((source.RunTimeTicks ?? 0) / 10_000)),
+      duration: Math.floor((source.RunTimeTicks ?? 0) / 10_000),
       frameRate: videoStream?.RealFrameRate?.toFixed(2),
       locations: [
         {
@@ -1410,6 +1419,11 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       }),
       plot: series.Overview ?? null,
       rating: series.OfficialRating ?? null,
+      countries:
+        series.ProductionLocations?.map((loc) => ({ name: loc })) ?? [],
+      collections: [],
+      audienceRating: series.CommunityRating ?? null,
+      criticRating: series.CriticRating ?? null,
       sourceType: 'jellyfin',
       tagline: find(series.Taglines, isNonEmptyString) ?? null,
       tags: series.Tags?.filter(isNonEmptyString) ?? [],
@@ -1576,7 +1590,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
         episode,
         this.options.mediaSource.uuid,
       ),
-      duration: episode.RunTimeTicks / 10_000,
+      duration: Math.floor(episode.RunTimeTicks / 10_000),
       artwork: compact([
         this.jellyfinArtworkProjection('poster', episode, 'Primary'),
         this.jellyfinArtworkProjection('banner', episode, 'Banner'),
@@ -1746,7 +1760,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
               }
             : null,
         ) ?? [],
-      duration: track.RunTimeTicks / 10_000,
+      duration: Math.floor(track.RunTimeTicks / 10_000),
       externalId: track.Id,
       artwork: compact([
         this.jellyfinArtworkProjection('poster', track, 'Primary'),
@@ -1824,7 +1838,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       ),
       mediaSourceId: this.options.mediaSource.uuid,
       libraryId: '', // We can't know this at this point...
-      duration: video.RunTimeTicks / 10_000,
+      duration: Math.floor(video.RunTimeTicks / 10_000),
       externalId: video.Id,
       artwork: compact([
         this.jellyfinArtworkProjection('poster', video, 'Primary'),
@@ -1896,7 +1910,7 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
       ),
       mediaSourceId: this.options.mediaSource.uuid,
       libraryId: '', // We can't know this at this point...
-      duration: video.RunTimeTicks / 10_000,
+      duration: Math.floor(video.RunTimeTicks / 10_000),
       externalId: video.Id,
       artwork: compact([
         this.jellyfinArtworkProjection('poster', video, 'Primary'),
@@ -1904,6 +1918,9 @@ export class JellyfinApiClient extends MediaSourceApiClient<JellyfinItemTypes> {
         this.jellyfinArtworkProjection('thumbnail', video, 'Thumb'),
       ]),
       state: 'ok',
+      summary: video.Overview ?? null,
+      plot: null,
+      tagline: null,
     };
   }
 
@@ -2043,4 +2060,41 @@ function getSeasonNumberFromPath(path: string): Nullable<number> {
   }
 
   return null;
+}
+
+function libraryChildType(
+  collectionType: Maybe<JellyfinCollectionType>,
+): Folder['childType'] {
+  switch (collectionType) {
+    case 'movies':
+      return 'movie';
+    case 'musicvideos':
+      return 'music_video';
+    case 'tvshows':
+      return 'show';
+    case 'music':
+      return 'artist';
+    case 'homevideos':
+      return 'other_video';
+    case 'unknown':
+    case 'trailers':
+    case 'boxsets':
+    case 'books':
+    case 'photos':
+    case 'livetv':
+    case 'playlists':
+    case 'folders':
+    case undefined:
+      return;
+  }
+}
+
+// Unlike libraries, folders leave home videos unmapped.
+function folderChildType(
+  collectionType: Nilable<JellyfinCollectionType>,
+): Folder['childType'] {
+  if (collectionType === 'homevideos' || collectionType === null) {
+    return;
+  }
+  return libraryChildType(collectionType);
 }

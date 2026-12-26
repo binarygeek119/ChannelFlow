@@ -1,4 +1,8 @@
 import UnsavedNavigationAlert from '@/components/settings/UnsavedNavigationAlert.tsx';
+import {
+  toChannelUpdateRequest,
+  toSaveableChannel,
+} from '@/helpers/channelUpdateRequest.ts';
 import { DefaultChannel } from '@/helpers/constants.ts';
 import { useLingui } from '@lingui/react/macro';
 import { Badge } from '@mui/material';
@@ -8,22 +12,18 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import type {
-  Channel,
-  SaveableChannel,
-  SubtitlePreference,
-} from '@tunarr/types';
-import { isEmpty, isNil, keys, map, reject, some } from 'lodash-es';
+import type { Channel, SaveableChannel } from '@tunarr/types';
+import { isNil, keys, some } from 'lodash-es';
 import { useCallback, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   FormProvider,
   useForm,
   type SubmitErrorHandler,
   type SubmitHandler,
 } from 'react-hook-form';
-import type { DeepRequired, NonEmptyArray } from 'ts-essentials';
+import type { DeepRequired } from 'ts-essentials';
 import { invalidateTaggedQueries } from '../../helpers/queryUtil.ts';
-import { isNonEmptyString } from '../../helpers/util.ts';
 import { useCreateChannel } from '../../hooks/useCreateChannel.ts';
 import { useUpdateChannel } from '../../hooks/useUpdateChannel.ts';
 import ChannelEditActions from './ChannelEditActions.tsx';
@@ -37,6 +37,13 @@ import {
   type EditChannelTabProps,
   type EditChannelTabs,
 } from './EditChannelTabPanel.tsx';
+import {
+  firstErrorPath,
+  firstTabWithError,
+  focusField,
+  tabId,
+  tabPanelId,
+} from './editChannelTabs.ts';
 
 function getDefaultFormValues(channel: Channel): DeepRequired<SaveableChannel> {
   return {
@@ -105,6 +112,9 @@ function getDefaultFormValues(channel: Channel): DeepRequired<SaveableChannel> {
       rerunDetection: true,
       releaseYears: '',
     },
+    useEtvNext: channel.useEtvNext,
+    streamSelectionProfileId: channel.streamSelectionProfileId ?? null,
+    fallbackProgramId: channel.fallbackProgramId ?? null,
   };
 }
 
@@ -117,7 +127,12 @@ const EditChannelTabsProps: EditChannelTabProps[] = [
   {
     value: 'flex',
     description: 'Flex',
-    fields: ['offline', 'fillerCollections', 'fillerRepeatCooldown'],
+    fields: [
+      'offline',
+      'fallbackProgramId',
+      'fillerCollections',
+      'fillerRepeatCooldown',
+    ],
   },
   {
     value: 'epg',
@@ -130,8 +145,8 @@ const EditChannelTabsProps: EditChannelTabProps[] = [
     fields: [
       'watermark',
       'streamMode',
-      'subtitlesEnabled',
-      'subtitlePreferences',
+      'useEtvNext',
+      'streamSelectionProfileId',
     ],
   },
   {
@@ -198,39 +213,10 @@ export function EditChannelForm({
   const formIsDirty = formMethods.formState.isDirty;
 
   const onSubmit: SubmitHandler<SaveableChannel> = (data) => {
-    const fadeConfigs = reject(
-      data.watermark?.fadeConfig,
-      (conf) => conf.periodMins <= 0,
+    const dataTransform = toSaveableChannel(
+      data,
+      Boolean(formMethods.formState.dirtyFields.fallbackProgramId),
     );
-
-    const preferences =
-      !data.subtitlePreferences || data.subtitlePreferences.length === 0
-        ? undefined
-        : map(data.subtitlePreferences, (pref, idx) => ({
-            ...pref,
-            priority: idx,
-          }));
-
-    const dataTransform = {
-      ...data,
-      // Transform this to milliseconds before we send it over
-      guideMinimumDuration: data.guideMinimumDuration * 1000,
-      fillerRepeatCooldown: !isNil(data.fillerRepeatCooldown)
-        ? data.fillerRepeatCooldown * 1000
-        : undefined,
-      guideFlexTitle: isNonEmptyString(data.guideFlexTitle)
-        ? data.guideFlexTitle
-        : undefined,
-      fillerCollections: data.fillerCollections,
-      watermark: data.watermark
-        ? {
-            ...data.watermark,
-            enabled: !!data.watermark.enabled,
-            fadeConfig: isEmpty(fadeConfigs) ? undefined : fadeConfigs,
-          }
-        : undefined,
-      subtitlePreferences: preferences as NonEmptyArray<SubtitlePreference>,
-    } satisfies SaveableChannel;
 
     if (isNew) {
       createChannelMutation.mutate({
@@ -242,16 +228,15 @@ export function EditChannelForm({
     } else {
       updateChannelMutation.mutate({
         path: { id: channel.id },
-        body: dataTransform,
+        body: toChannelUpdateRequest(
+          dataTransform,
+          formMethods.formState.defaultValues?.startTime,
+        ),
       });
     }
   };
 
-  const onInvalid: SubmitErrorHandler<SaveableChannel> = (data) => {
-    console.error(data, formMethods.getValues());
-  };
-
-  const handleChange = (_: React.SyntheticEvent, newValue: EditChannelTabs) => {
+  const switchTab = (newValue: EditChannelTabs) => {
     if (newValue !== currentTab) {
       setCurrentTab(newValue);
       // Don't enable routing for new channel, yet.
@@ -261,6 +246,26 @@ export function EditChannelForm({
           search: { tab: newValue === 'properties' ? undefined : newValue },
         }).catch(console.warn);
       }
+    }
+  };
+
+  const handleChange = (_: React.SyntheticEvent, newValue: EditChannelTabs) =>
+    switchTab(newValue);
+
+  // Visited tabs stay mounted, so an error can sit in a hidden tab. Show that
+  // tab, then focus the field, because focus does nothing inside a hidden panel.
+  const onInvalid: SubmitErrorHandler<SaveableChannel> = (errors) => {
+    const tab = firstTabWithError(EditChannelTabsProps, keys(errors));
+    const fields = EditChannelTabsProps.find((t) => t.value === tab)?.fields;
+    if (tab === undefined || fields === undefined) {
+      return;
+    }
+
+    flushSync(() => switchTab(tab));
+    const path = firstErrorPath(errors, fields);
+    const panel = document.getElementById(tabPanelId(tab));
+    if (path !== undefined && panel) {
+      focusField(panel, path);
     }
   };
 
@@ -277,6 +282,8 @@ export function EditChannelForm({
     return (
       <Tab
         key={tab.value}
+        id={tabId(tab.value)}
+        aria-controls={tabPanelId(tab.value)}
         disabled={isNew && tab.value !== currentTab && !formIsValid}
         value={tab.value}
         label={
@@ -311,7 +318,7 @@ export function EditChannelForm({
           onSubmit={formMethods.handleSubmit(onSubmit, onInvalid)}
         >
           <EditChannelTabPanel value="properties" currentValue={currentTab}>
-            <ChannelPropertiesEditor />
+            <ChannelPropertiesEditor isNew={isNew} />
           </EditChannelTabPanel>
           <EditChannelTabPanel value="flex" currentValue={currentTab}>
             <ChannelFlexConfig />
@@ -328,7 +335,13 @@ export function EditChannelForm({
           <ChannelEditActions isNewChannel={isNew} />
         </Box>
       </FormProvider>
-      {!isNew && <UnsavedNavigationAlert isDirty={formIsDirty} />}
+      {!isNew && (
+        <UnsavedNavigationAlert
+          isDirty={formIsDirty}
+          // Switching tabs only rewrites `?tab=` on this route.
+          exceptTargetPaths={['/channels/$channelId/edit']}
+        />
+      )}
     </Paper>
   );
 }

@@ -3,6 +3,7 @@ import {
   MidRollConfigSchema,
   SlotFiller,
   SlotProgrammingFillerOrder,
+  slotIsLinkable as baseSlotIsLinkable,
 } from '@tunarr/types/api';
 import {
   CustomShowSchema,
@@ -36,13 +37,6 @@ export const WithSlotFiller = z.object({
 });
 
 export type WithSlotFiller = z.infer<typeof WithSlotFiller>;
-
-export const CommonMovieSlotViewModel = z.object({
-  ...LinkableSlot.shape,
-  ...BaseSlotOrdering.shape,
-  ...WithSlotFiller.shape,
-  type: z.literal('movie'),
-});
 
 export const CommonCustomShowSlotViewModel = z.object({
   ...LinkableSlot.shape,
@@ -120,7 +114,6 @@ export type CommonSmartCollectionViewModel = z.infer<
 >;
 
 export const CommonSlotViewModel = z.discriminatedUnion('type', [
-  CommonMovieSlotViewModel,
   CommonCustomShowSlotViewModel,
   CommonFillerSlotViewModel,
   CommonShowSlotViewModel,
@@ -133,16 +126,21 @@ export type CommonSlotViewModel = z.infer<typeof CommonSlotViewModel>;
 
 export type LinkableSlotViewModel = Extract<
   CommonSlotViewModel,
-  { type: 'movie' | 'show' | 'custom-show' | 'smart-collection' | 'filler' }
+  { type: 'show' | 'custom-show' | 'smart-collection' }
 >;
 
+// Asks the scheduler's own check, so the editor never offers a link that the
+// scheduler ignores.
 export function slotIsLinkable(
   slot: CommonSlotViewModel,
 ): slot is LinkableSlotViewModel {
+  return baseSlotIsLinkable(slot.type);
+}
+
+export function slotCanStartOver(slot: CommonSlotViewModel): boolean {
   switch (slot.type) {
     case 'custom-show':
     case 'filler':
-    case 'movie':
     case 'show':
     case 'smart-collection':
       return true;
@@ -153,13 +151,6 @@ export function slotIsLinkable(
 }
 
 export type SlotLinkingContent =
-  | {
-      type: 'movie';
-      order: z.infer<typeof BaseSlotOrdering>['order'];
-      direction: z.infer<typeof BaseSlotOrdering>['direction'];
-      filler?: WithSlotFiller['filler'];
-      midRoll?: WithSlotFiller['midRoll'];
-    }
   | {
       type: 'show';
       showId: string;
@@ -191,30 +182,12 @@ export type SlotLinkingContent =
       isMissing: boolean;
       filler?: WithSlotFiller['filler'];
       midRoll?: WithSlotFiller['midRoll'];
-    }
-  | {
-      type: 'filler';
-      fillerListId: string;
-      fillerList: CommonFillerSlotViewModel['fillerList'];
-      order: CommonFillerSlotViewModel['order'];
-      durationWeighting: CommonFillerSlotViewModel['durationWeighting'];
-      decayFactor: number;
-      recoveryFactor: number;
-      isMissing: boolean;
     };
 
 export function copySlotForLinking(
   slot: LinkableSlotViewModel,
 ): SlotLinkingContent {
   switch (slot.type) {
-    case 'movie':
-      return {
-        type: 'movie',
-        order: slot.order,
-        direction: slot.direction,
-        filler: slot.filler,
-        midRoll: slot.midRoll,
-      };
     case 'show':
       return {
         type: 'show',
@@ -249,17 +222,6 @@ export function copySlotForLinking(
         isMissing: slot.isMissing,
         filler: slot.filler,
         midRoll: slot.midRoll,
-      };
-    case 'filler':
-      return {
-        type: 'filler',
-        fillerListId: slot.fillerListId,
-        fillerList: slot.fillerList,
-        order: slot.order,
-        durationWeighting: slot.durationWeighting,
-        decayFactor: slot.decayFactor,
-        recoveryFactor: slot.recoveryFactor,
-        isMissing: slot.isMissing,
       };
   }
 }

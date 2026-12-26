@@ -11,9 +11,11 @@ import {
   trimEnd,
   trimStart,
 } from 'lodash-es';
-import { match } from 'ts-pattern';
 import type { IProgramDB } from '../db/interfaces/IProgramDB.ts';
-import type { MediaSourceWithRelations } from '../db/schema/derivedTypes.ts';
+import type {
+  MediaSourceWithRelations,
+  ProgramOrmWithExternalIds,
+} from '../db/schema/derivedTypes.ts';
 import { ArtworkService } from '../services/ArtworkService.ts';
 import type { ArtworkResult } from '../services/ArtworkService.ts';
 import { KEYS } from '../types/inject.ts';
@@ -23,6 +25,7 @@ import { fileExists } from '../util/fsUtil.ts';
 import { isNonEmptyArray, isNonEmptyString } from '../util/index.ts';
 import { InjectLogger } from '../util/inject.ts';
 import type { Logger } from '../util/logging/LoggerFactory.ts';
+import { outboundRequestGuard } from '../util/outboundRequests.ts';
 import { makeLocalUrl } from '../util/serverUtil.ts';
 import type { StreamFetchRequest } from './ExternalStreamDetailsFetcher.ts';
 import { PathCalculator } from './PathCalculator.ts';
@@ -227,9 +230,8 @@ export class ProgramStreamDetailsFetcher {
     };
 
     if (streamDetails.audioOnly) {
-      streamDetails.placeholderImage = await this.resolvePlaceholderImage(
-        program.uuid,
-      );
+      streamDetails.placeholderImage =
+        await this.resolvePlaceholderImage(program);
     }
 
     if (server.type === 'local') {
@@ -266,14 +268,41 @@ export class ProgramStreamDetailsFetcher {
    * track's own art wins, then its album's, then a generic music card. Remote
    * art gets a HEAD request first, because ffmpeg fails the whole stream when
    * an input is unreachable.
+   *
+   * The album is tried on its own, not only through the artwork service's
+   * parent fallback: a track can carry a poster row its server no longer
+   * serves (the backfill derives `/Items/<id>/Images/Primary` for every
+   * program, and a track with no embedded art has no such image). That row
+   * wins the lookup, so without this step the track would play the generic
+   * card while its album has a perfectly good cover.
    */
   private async resolvePlaceholderImage(
-    programId: string,
+    program: Pick<ProgramOrmWithExternalIds, 'uuid' | 'type' | 'albumUuid'>,
   ): Promise<StreamSource> {
+    const candidates = [program.uuid];
+    if (program.type === 'track' && isNonEmptyString(program.albumUuid)) {
+      candidates.push(program.albumUuid);
+    }
+
+    for (const entityId of candidates) {
+      const source = await this.resolveReachableArtwork(entityId);
+      if (source) {
+        return source;
+      }
+    }
+
+    return new HttpStreamSource(
+      makeLocalUrl('/images/generic-music-screen.png'),
+    );
+  }
+
+  private async resolveReachableArtwork(
+    entityId: string,
+  ): Promise<Maybe<StreamSource>> {
     let artwork: ArtworkResult = { kind: 'not-found' };
     try {
       artwork = await this.artworkService.resolveArtwork(
-        programId,
+        entityId,
         'program',
         'poster',
         ['thumbnail'],
@@ -281,31 +310,27 @@ export class ProgramStreamDetailsFetcher {
     } catch (e) {
       this.logger.warn(
         e,
-        'Unable to resolve artwork for audio-only program %s',
-        programId,
+        'Unable to resolve placeholder artwork for %s',
+        entityId,
       );
     }
 
-    const source = await match(artwork)
-      .with({ kind: 'file' }, async ({ path }) => {
+    switch (artwork.kind) {
+      case 'file': {
+        const { path } = artwork;
         const exists = await fileExists(path).catch((e) => {
           this.logger.warn(e, 'Unable to read cached artwork at %s', path);
           return false;
         });
         return exists ? new FileStreamSource(path) : undefined;
-      })
-      .with({ kind: 'url' }, async ({ url, headers }) =>
-        (await this.isReachable(url, headers))
-          ? new HttpStreamSource(url, headers)
-          : undefined,
-      )
-      .with({ kind: 'not-found' }, () => Promise.resolve(undefined))
-      .exhaustive();
-
-    return (
-      source ??
-      new HttpStreamSource(makeLocalUrl('/images/generic-music-screen.png'))
-    );
+      }
+      case 'url':
+        return (await this.isReachable(artwork.url, artwork.headers))
+          ? new HttpStreamSource(artwork.url, artwork.headers)
+          : undefined;
+      case 'not-found':
+        return;
+    }
   }
 
   private async isReachable(
@@ -313,7 +338,11 @@ export class ProgramStreamDetailsFetcher {
     headers?: Record<string, string>,
   ): Promise<boolean> {
     try {
-      await axios.head(url, { headers, timeout: 2_000 });
+      await axios.head(url, {
+        headers,
+        timeout: 2_000,
+        ...outboundRequestGuard,
+      });
       return true;
     } catch (e) {
       this.logger.debug(e, 'Artwork at %s is not reachable', url);
@@ -362,39 +391,29 @@ export class ProgramStreamDetailsFetcher {
         serverPath,
       );
 
-      return match(server)
-        .with(
-          { type: 'plex' },
-          (server) =>
-            new HttpStreamSource(
-              `${trimEnd(server.uri, '/')}/${trimStart(serverPath, '/')}?X-Plex-Token=${
-                server.accessToken
-              }`,
-            ),
-        )
-        .with(
-          { type: 'jellyfin' },
-          (server) =>
-            new HttpStreamSource(
-              `${trimEnd(server.uri, '/')}/Videos/${trimStart(serverPath, '/')}/stream?static=true`,
-              {
-                'X-Emby-Token': server.accessToken,
-              },
-            ),
-        )
-        .with(
-          { type: 'emby' },
-          (server) =>
-            new HttpStreamSource(
-              `${trimEnd(server.uri, '/')}/Videos/${trimStart(serverPath, '/')}/stream?X-Emby-Token=${
-                server.accessToken
-              }&static=true`,
-            ),
-        )
-        .with({ type: 'local' }, () => {
+      switch (server.type) {
+        case 'plex':
+          return new HttpStreamSource(
+            `${trimEnd(server.uri, '/')}/${trimStart(serverPath, '/')}?X-Plex-Token=${
+              server.accessToken
+            }`,
+          );
+        case 'jellyfin':
+          return new HttpStreamSource(
+            `${trimEnd(server.uri, '/')}/Videos/${trimStart(serverPath, '/')}/stream?static=true`,
+            {
+              'X-Emby-Token': server.accessToken,
+            },
+          );
+        case 'emby':
+          return new HttpStreamSource(
+            `${trimEnd(server.uri, '/')}/Videos/${trimStart(serverPath, '/')}/stream?X-Emby-Token=${
+              server.accessToken
+            }&static=true`,
+          );
+        case 'local':
           throw new Error(`Remote paths are not supported for local media`);
-        })
-        .exhaustive();
+      }
     } else {
       throw new Error('Could not resolve stream URL');
     }

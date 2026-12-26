@@ -1,7 +1,9 @@
 import { OneDayMillis } from '@/helpers/constants.ts';
 import {
   customShowAvailability,
+  formatTimeSlotStart,
   getTimeSlotId,
+  linkedSlotCountFor,
   OneWeekMillis,
 } from '@/helpers/slotSchedulerUtil.ts';
 import { useSlotProgramOptionsContext } from '@/hooks/programming_controls/useSlotProgramOptions';
@@ -9,7 +11,7 @@ import { useScheduledSlotProgramDetails } from '@/hooks/slot_scheduler/useSchedu
 import type { TimeSlotViewModel } from '@/model/TimeSlotModels.ts';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Delete, Edit, Warning } from '@mui/icons-material';
+import { Delete, Edit, RestartAlt, Warning } from '@mui/icons-material';
 import {
   Box,
   type BoxProps,
@@ -34,7 +36,6 @@ import {
   isNil,
   map,
   nth,
-  range,
   sortBy,
   uniq,
 } from 'lodash-es';
@@ -50,11 +51,13 @@ import {
 import { useCallback, useMemo, useState } from 'react';
 import { match, P } from 'ts-pattern';
 import { formatSlotOrder } from '../../helpers/slots.ts';
+import { localeWeekdays } from '../../helpers/dayjs.ts';
 import { useTimeSlotFormContext } from '../../hooks/slot_scheduler/useTimeSlotFormContext.ts';
 import { useDayjs } from '../../hooks/useDayjs.ts';
 import { useStoreBackedTableSettings } from '../../hooks/useTableSettings.ts';
 import {
   copySlotForLinking,
+  slotCanStartOver,
   slotIsLinkable,
   type SlotWarning,
   type TimeSlotTableRowType,
@@ -62,6 +65,7 @@ import {
 import { AddTimeSlotButton } from './AddTimeSlotButton.tsx';
 import { ClearSlotsButton } from './ClearSlotsButton.tsx';
 import { EditTimeSlotDialogContent } from './EditTimeSlotDialogContent.tsx';
+import { ResetScheduleDialog } from './ResetScheduleDialog.tsx';
 import { TimeSlotTableProgramCell } from './TimeSlotTableProgramCell.tsx';
 import { TimeSlotWarningsDialog } from './TimeSlotWarningsDialog.tsx';
 
@@ -101,24 +105,41 @@ type CurrentEditingSlot =
       index: number;
     };
 
-export const TimeSlotTable = () => {
+type Props = {
+  canResetSlots?: boolean;
+  resetDisabledReason?: string;
+  isResettingSlot?: boolean;
+  onResetSlot?: (slotIndex: number) => void;
+};
+
+export const TimeSlotTable = ({
+  canResetSlots = false,
+  resetDisabledReason,
+  isResettingSlot = false,
+  onResetSlot,
+}: Props) => {
   const { t } = useLingui();
   const providedDjs = useDayjs();
-  const localeData = useMemo(() => providedDjs().localeData(), [providedDjs]);
+  const weekdays = useMemo(() => localeWeekdays(providedDjs()), [providedDjs]);
   const { watch, slotArray, setValue, getValues } = useTimeSlotFormContext();
   const [currentPeriod, overflow] = watch(['period', 'overflow']);
   const programOptions = useSlotProgramOptionsContext();
-  const startOfPeriod = dayjs().startOf(currentPeriod);
   const slotIds = useMemo(
     () => uniq(map(slotArray.fields, (slot) => getTimeSlotId(slot))),
     [slotArray.fields],
   );
-  const [selectedDay, setSelectedDay] = useState(0);
+  // Until a tab is picked, the language's first day is selected (Sunday or
+  // Monday). The dayjs locale can load after the first render, so this is
+  // derived on every render instead of fixed in the initial state.
+  const [pickedDay, setSelectedDay] = useState<number | null>(null);
+  const selectedDay = pickedDay ?? weekdays[0]?.day ?? 0;
 
-  const tableState = useStoreBackedTableSettings('TimeSlots', {
-    pageIndex: 0,
-    pageSize: 25,
-  });
+  const tableState = useStoreBackedTableSettings(
+    'TimeSlots',
+    { pageIndex: 0, pageSize: 25 },
+    {},
+    'compact',
+  );
 
   const detailsBySlotId = useScheduledSlotProgramDetails(slotIds);
 
@@ -128,6 +149,11 @@ export const TimeSlotTable = () => {
   const [currentSlotWarningsIndex, setCurrentSlotWarningsIndex] = useState<
     number | null
   >(null);
+
+  const [resettingSlot, setResettingSlot] = useState<{
+    index: number;
+    linkedSlotCount: number;
+  } | null>(null);
 
   const rows = useMemo(() => {
     return map(
@@ -266,10 +292,23 @@ export const TimeSlotTable = () => {
               },
               (slot) => (
                 <Tooltip
-                  title={t`This ${slot.type
-                    .split('-')
-                    .map((s) => capitalize(s))
-                    .join(' ')} is marked as missing in the database.`}
+                  title={match(slot.type)
+                    .with(
+                      'custom-show',
+                      () =>
+                        t`This playlist is marked as missing in the database.`,
+                    )
+                    .with(
+                      'filler',
+                      () =>
+                        t`This filler list is marked as missing in the database.`,
+                    )
+                    .with(
+                      'smart-collection',
+                      () =>
+                        t`This smart collection is marked as missing in the database.`,
+                    )
+                    .exhaustive()}
                 >
                   <Warning sx={{ fontSize: 'inherit' }} color="warning" />
                 </Tooltip>
@@ -285,11 +324,11 @@ export const TimeSlotTable = () => {
         header: t`Start Time`,
         accessorKey: 'startTime',
         Cell: ({ cell }) => {
-          const value = cell.getValue<number>();
-          const dateTime = startOfPeriod.add(value);
-          return currentPeriod === 'day'
-            ? dateTime.format('LT')
-            : dateTime.format('dddd LT');
+          return formatTimeSlotStart(
+            providedDjs().locale(),
+            currentPeriod,
+            cell.getValue<number>(),
+          );
         },
         size: 100,
         grow: false,
@@ -324,7 +363,6 @@ export const TimeSlotTable = () => {
         id: 'filler',
         accessorFn: (row) => {
           switch (row.type) {
-            case 'movie':
             case 'show':
             case 'custom-show':
             case 'smart-collection':
@@ -367,7 +405,7 @@ export const TimeSlotTable = () => {
         },
       },
     ];
-  }, [currentPeriod, startOfPeriod, t]);
+  }, [currentPeriod, providedDjs, t]);
 
   const handleDeleteSlot = (row: MRT_Row<TimeSlotTableRowType>) => {
     const index = row.original.originalIndex;
@@ -463,6 +501,28 @@ export const TimeSlotTable = () => {
             <Edit />
           </IconButton>
         </Tooltip>
+        {canResetSlots && slotCanStartOver(row.original) && (
+          <Tooltip title={resetDisabledReason ?? t`Start over`} placement="top">
+            <span>
+              <IconButton
+                aria-label={t`Start over`}
+                disabled={!!resetDisabledReason || isResettingSlot}
+                onClick={() => {
+                  const allSlots = getValues('slots');
+                  const originalSlot = allSlots[row.original.originalIndex];
+                  setResettingSlot({
+                    index: row.original.originalIndex,
+                    linkedSlotCount: originalSlot
+                      ? linkedSlotCountFor(allSlots, originalSlot)
+                      : 1,
+                  });
+                }}
+              >
+                <RestartAlt />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         <Tooltip title={t`Delete Slot`} placement="top">
           <IconButton onClick={() => handleDeleteSlot(row)}>
             <Delete />
@@ -520,12 +580,8 @@ export const TimeSlotTable = () => {
             value={selectedDay}
             onChange={(_, v) => setSelectedDay(v as number)}
           >
-            {range(0, 7).map((idx) => (
-              <Tab
-                key={idx}
-                value={idx}
-                label={<span>{localeData.weekdaysShort()[idx]}</span>}
-              />
+            {weekdays.map(({ day, name }) => (
+              <Tab key={day} value={day} label={<span>{name}</span>} />
             ))}
           </Tabs>
         </Box>
@@ -556,6 +612,18 @@ export const TimeSlotTable = () => {
             : undefined
         }
         onClose={() => setCurrentSlotWarningsIndex(null)}
+      />
+      <ResetScheduleDialog
+        open={!!resettingSlot}
+        mode="slot"
+        linkedSlotCount={resettingSlot?.linkedSlotCount}
+        isPending={isResettingSlot}
+        onConfirm={() => {
+          if (resettingSlot) {
+            onResetSlot?.(resettingSlot.index);
+          }
+        }}
+        onClose={() => setResettingSlot(null)}
       />
     </>
   );

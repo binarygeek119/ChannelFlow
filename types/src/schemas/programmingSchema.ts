@@ -15,7 +15,13 @@ export const ProgramTypeSchema = z.union([
   z.literal('flex'),
 ]);
 
-export const SourceTypeSchema = z.enum(['plex', 'jellyfin', 'emby', 'local']);
+export const SourceTypeSchema = z.enum([
+  'plex',
+  'jellyfin',
+  'emby',
+  'local',
+  'remote_stream',
+]);
 
 export const ProgramSchema = z.object({
   artistName: z.string().optional(),
@@ -112,7 +118,7 @@ export const IdentifierSchema = z.object({
 
 const BaseItem = z.object({
   uuid: z.uuid(),
-  sourceType: SourceTypeSchema,
+  sourceType: MediaSourceType,
   // externalLibraryId: z.string(),
   // externalId: z
   //   .string()
@@ -277,6 +283,10 @@ export const MovieMetadata = z.object({
   ...WithSummaryMetadata.shape,
   type: z.literal('movie'),
   rating: z.string().nullable(),
+  countries: z.array(NamedEntity).optional(),
+  collections: z.array(NamedEntity).optional(),
+  audienceRating: z.number().nullable().optional(),
+  criticRating: z.number().nullable().optional(),
 });
 
 export const Movie = z.object({
@@ -321,6 +331,10 @@ export const ShowMetadata = z.object({
   releaseDate: z.number().nullable(),
   releaseDateString: z.string().nullable(),
   year: z.number().positive().nullable(),
+  countries: z.array(NamedEntity).optional(),
+  collections: z.array(NamedEntity).optional(),
+  audienceRating: z.number().nullable().optional(),
+  criticRating: z.number().nullable().optional(),
   get seasons(): z.ZodOptional<z.ZodArray<typeof _SeasonWithTunarrMetadata>> {
     return z.array(_SeasonWithTunarrMetadata).optional();
   },
@@ -477,11 +491,24 @@ export const MusicVideo = z.object({
 
 export const OtherVideoMetadata = z.object({
   ...BaseProgram.shape,
+  ...WithSummaryMetadata.shape,
   type: z.literal('other_video'),
 });
 
 export const OtherVideo = z.object({
   ...OtherVideoMetadata.shape,
+  ...WithTunarrMetadata.shape,
+  ...WithMediaItemMetadata.shape,
+});
+
+export const RemoteStreamMetadata = z.object({
+  ...BaseProgram.shape,
+  sourceType: z.literal('remote_stream'),
+  type: z.literal('remote_stream'),
+});
+
+export const RemoteStream = z.object({
+  ...RemoteStreamMetadata.shape,
   ...WithTunarrMetadata.shape,
   ...WithMediaItemMetadata.shape,
 });
@@ -551,6 +578,7 @@ export const ItemSchema = z.union([
   MusicArtist,
   MusicVideo,
   OtherVideo,
+  RemoteStream,
 ]);
 
 export const ProgramGroupingSchema = z.union([
@@ -572,6 +600,7 @@ export const TerminalProgramSchema = z.union([
   MusicTrack,
   OtherVideo,
   MusicVideo,
+  RemoteStream,
 ]);
 
 export const ItemOrFolder = TerminalProgramSchema.or(ProgramGroupingSchema).or(

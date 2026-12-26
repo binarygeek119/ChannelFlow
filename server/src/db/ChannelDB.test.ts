@@ -1,13 +1,16 @@
 import { faker } from '@faker-js/faker';
 import { SaveableChannel } from '@tunarr/types';
+import { eq } from 'drizzle-orm';
 import tmp from 'tmp-promise';
 import { copyPreMigratedDb } from '../testing/testDbFactory.ts';
 import { mock } from 'ts-mockito';
 import { v4 } from 'uuid';
 import { test as baseTest, describe, expect } from 'vitest';
 import { bootstrapTunarr } from '../bootstrap.ts';
+import dayjs from '../util/dayjs.ts';
 import { globalOptions, setGlobalOptionsUnchecked } from '../globals.ts';
 import { CacheImageService } from '../services/cacheImageService.ts';
+import { ChannelLineupLock } from '../services/ChannelLineupLock.ts';
 import { FileSystemService } from '../services/FileSystemService.ts';
 import { LoggerFactory } from '../util/logging/LoggerFactory.ts';
 import { ChannelDB } from './ChannelDB.ts';
@@ -16,13 +19,14 @@ import { DBAccess } from './DBAccess.ts';
 import { ContentItem } from './derived_types/Lineup.ts';
 import type { IChannelDB } from './interfaces/IChannelDB.ts';
 import { ChannelPrograms } from './schema/ChannelPrograms.ts';
+import { CustomShow } from './schema/CustomShow.ts';
+import { CustomShowContent } from './schema/CustomShowContent.ts';
 import { FillerShow } from './schema/FillerShow.ts';
 import { Program } from './schema/Program.ts';
 import { IProgramDB } from './interfaces/IProgramDB.ts';
 import { BasicChannelRepository } from './channel/BasicChannelRepository.ts';
 import { ChannelProgramRepository } from './channel/ChannelProgramRepository.ts';
 import { LineupRepository } from './channel/LineupRepository.ts';
-import { ChannelConfigRepository } from './channel/ChannelConfigRepository.ts';
 import { ChannelReadOpsRepository } from './channel/ChannelReadOpsRepository.ts';
 import { MaterializeLineupCommand } from '../commands/MaterializeLineupCommand.ts';
 
@@ -81,6 +85,8 @@ const test = baseTest.extend<Fixture>({
       dbAccess.db!,
     );
 
+    const lineupLock = new ChannelLineupLock();
+
     const lineupRepo = new LineupRepository(
       dbAccess.db!,
       dbAccess.drizzle!,
@@ -90,6 +96,7 @@ const test = baseTest.extend<Fixture>({
       mockMaterializeProgramsCommand,
       mock<IProgramDB>(),
       programConverter,
+      lineupLock,
     );
 
     const channelReadOpsRepo = new ChannelReadOpsRepository(dbAccess.drizzle!);
@@ -100,6 +107,7 @@ const test = baseTest.extend<Fixture>({
       mock(CacheImageService),
       channelReadOpsRepo,
       lineupRepo,
+      lineupLock,
     );
 
     const channelProgramRepo = new ChannelProgramRepository(
@@ -107,13 +115,10 @@ const test = baseTest.extend<Fixture>({
       dbAccess.drizzle!,
     );
 
-    const channelConfigRepo = new ChannelConfigRepository(dbAccess.db!);
-
     const channelDb = new ChannelDB(
       basicChannelRepo,
       channelProgramRepo,
       lineupRepo,
-      channelConfigRepo,
       channelReadOpsRepo,
     );
 
@@ -162,7 +167,6 @@ function createSaveableChannel(
     stealth: false,
     streamMode: 'hls' as const,
     transcodeConfigId,
-    subtitlesEnabled: false,
     ...overrides,
   };
 }
@@ -243,6 +247,77 @@ describe('ChannelDB', () => {
       expect(updated.channel.uuid).toBe(created.channel.uuid);
       expect(updated.channel.name).toBe('Updated Name');
       expect(updated.channel.number).toBe(201);
+    });
+
+    test('rounds an updated start time to the minute', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+    }) => {
+      const created = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId),
+      );
+
+      const startTime = +dayjs().startOf('minute') + 37_123;
+      const updated = await channelDb.updateChannel(created.channel.uuid, {
+        ...createSaveableChannel(defaultTranscodeConfigId),
+        id: created.channel.uuid,
+        number: created.channel.number,
+        startTime,
+      });
+
+      expect(updated.channel.startTime).toBe(
+        +dayjs(startTime).startOf('minute'),
+      );
+    });
+
+    test('ignores an updated start time on a channel that rebuilds each cycle', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+    }) => {
+      const created = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId),
+      );
+      await channelDb.updateLineupConfig(
+        created.channel.uuid,
+        'rebuildEachCycle',
+        true,
+      );
+
+      // The server owns this channel's start time down to the millisecond, so
+      // a settings form holding a stale, minute-rounded value cannot move it.
+      const updated = await channelDb.updateChannel(created.channel.uuid, {
+        ...createSaveableChannel(defaultTranscodeConfigId),
+        id: created.channel.uuid,
+        number: created.channel.number,
+        startTime: created.channel.startTime - 24 * 60 * 60 * 1000,
+      });
+
+      expect(updated.channel.startTime).toBe(created.channel.startTime);
+    });
+
+    test('stops a channel rebuilding when it turns on-demand', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+    }) => {
+      const created = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId),
+      );
+      await channelDb.updateLineupConfig(
+        created.channel.uuid,
+        'rebuildEachCycle',
+        true,
+      );
+
+      const updated = await channelDb.updateChannel(created.channel.uuid, {
+        ...createSaveableChannel(defaultTranscodeConfigId),
+        id: created.channel.uuid,
+        number: created.channel.number,
+        onDemand: { enabled: true },
+      });
+
+      expect(updated.lineup.onDemandConfig).toBeDefined();
+      expect(updated.lineup.rebuildEachCycle).toBeUndefined();
+      expect(updated.lineup.cycles).toBeUndefined();
     });
 
     test('should delete a channel', async ({
@@ -517,6 +592,227 @@ describe('ChannelDB', () => {
       ]);
     });
 
+    test('should preserve per-occurrence index for repeated custom show entries across save and reload', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const created = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId, {
+          name: 'Repeated Custom Show Channel',
+          number: 605,
+        }),
+      );
+
+      const repeatedProgramId = v4();
+      const otherProgramId = v4();
+      const customShowId = v4();
+
+      await drizzle.insert(Program).values([
+        {
+          uuid: repeatedProgramId,
+          duration: 30_000,
+          type: 'movie',
+          sourceType: 'plex',
+          externalKey: faker.string.alphanumeric({ length: 16 }),
+          externalSourceId: faker.string.alphanumeric({ length: 16 }),
+          title: 'Repeated Episode',
+          year: 2020,
+        },
+        {
+          uuid: otherProgramId,
+          duration: 45_000,
+          type: 'movie',
+          sourceType: 'plex',
+          externalKey: faker.string.alphanumeric({ length: 16 }),
+          externalSourceId: faker.string.alphanumeric({ length: 16 }),
+          title: 'Other Episode',
+          year: 2020,
+        },
+      ]);
+
+      await drizzle.insert(CustomShow).values({
+        uuid: customShowId,
+        name: 'Playlist With Repeats',
+      });
+
+      await drizzle.insert(CustomShowContent).values([
+        {
+          customShowUuid: customShowId,
+          contentUuid: repeatedProgramId,
+          index: 0,
+        },
+        {
+          customShowUuid: customShowId,
+          contentUuid: otherProgramId,
+          index: 1,
+        },
+        {
+          customShowUuid: customShowId,
+          contentUuid: repeatedProgramId,
+          index: 208,
+        },
+      ]);
+
+      await channelDb.updateLineup(created.channel.uuid, {
+        type: 'manual',
+        lineup: [
+          {
+            type: 'custom',
+            id: repeatedProgramId,
+            customShowId,
+            index: 0,
+            duration: 30_000,
+          },
+          {
+            type: 'custom',
+            id: otherProgramId,
+            customShowId,
+            index: 1,
+            duration: 45_000,
+          },
+          {
+            type: 'custom',
+            id: repeatedProgramId,
+            customShowId,
+            index: 208,
+            duration: 30_000,
+          },
+        ],
+      });
+
+      // Reload from disk (bypassing cache) to verify persistence in lineup.json
+      const diskLineup = await channelDb.loadLineup(created.channel.uuid, true);
+      expect(
+        diskLineup.items.map((item) =>
+          item.type === 'content'
+            ? {
+                id: item.id,
+                customShowId: item.customShowId,
+                customShowIndex: item.customShowIndex,
+              }
+            : null,
+        ),
+      ).toEqual([
+        { id: repeatedProgramId, customShowId, customShowIndex: 0 },
+        { id: otherProgramId, customShowId, customShowIndex: 1 },
+        { id: repeatedProgramId, customShowId, customShowIndex: 208 },
+      ]);
+
+      const condensed = await channelDb.loadCondensedLineup(
+        created.channel.uuid,
+      );
+      expect(
+        condensed?.lineup.map((p) =>
+          p.type === 'custom'
+            ? { id: p.id, customShowId: p.customShowId, index: p.index }
+            : null,
+        ),
+      ).toEqual([
+        { id: repeatedProgramId, customShowId, index: 0 },
+        { id: otherProgramId, customShowId, index: 1 },
+        { id: repeatedProgramId, customShowId, index: 208 },
+      ]);
+    });
+
+    test('should fall back to DB index lookup for legacy custom show items without customShowIndex', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const created = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId, {
+          name: 'Legacy Custom Show Channel',
+          number: 606,
+        }),
+      );
+
+      const existingProgramId = v4();
+      const missingFromShowProgramId = v4();
+      const customShowId = v4();
+
+      await drizzle.insert(Program).values([
+        {
+          uuid: existingProgramId,
+          duration: 30_000,
+          type: 'movie',
+          sourceType: 'plex',
+          externalKey: faker.string.alphanumeric({ length: 16 }),
+          externalSourceId: faker.string.alphanumeric({ length: 16 }),
+          title: 'Legacy Episode',
+          year: 2020,
+        },
+        {
+          uuid: missingFromShowProgramId,
+          duration: 30_000,
+          type: 'movie',
+          sourceType: 'plex',
+          externalKey: faker.string.alphanumeric({ length: 16 }),
+          externalSourceId: faker.string.alphanumeric({ length: 16 }),
+          title: 'Removed From Show Episode',
+          year: 2020,
+        },
+      ]);
+
+      await drizzle.insert(CustomShow).values({
+        uuid: customShowId,
+        name: 'Legacy Playlist',
+      });
+
+      await drizzle.insert(CustomShowContent).values([
+        {
+          customShowUuid: customShowId,
+          contentUuid: existingProgramId,
+          index: 5,
+        },
+        {
+          customShowUuid: customShowId,
+          contentUuid: existingProgramId,
+          index: 42,
+        },
+      ]);
+
+      // Simulate a legacy lineup.json with items lacking customShowIndex,
+      // mixed with an item that carries an explicit customShowIndex.
+      await channelDb.saveLineup(created.channel.uuid, {
+        items: [
+          {
+            type: 'content' as const,
+            id: existingProgramId,
+            customShowId,
+            durationMs: 30_000,
+          },
+          {
+            type: 'content' as const,
+            id: existingProgramId,
+            customShowId,
+            customShowIndex: 42,
+            durationMs: 30_000,
+          },
+          {
+            type: 'content' as const,
+            id: missingFromShowProgramId,
+            customShowId,
+            durationMs: 30_000,
+          },
+        ],
+        startTimeOffsets: [0, 30_000, 60_000],
+      });
+
+      const condensed = await channelDb.loadCondensedLineup(
+        created.channel.uuid,
+      );
+      expect(
+        condensed?.lineup.map((p) =>
+          p.type === 'custom' ? { id: p.id, index: p.index } : null,
+        ),
+      ).toEqual([
+        { id: existingProgramId, index: 5 },
+        { id: existingProgramId, index: 42 },
+        { id: missingFromShowProgramId, index: -1 },
+      ]);
+    });
+
     test('should load channel and lineup together', async ({
       channelDb,
       defaultTranscodeConfigId,
@@ -545,6 +841,51 @@ describe('ChannelDB', () => {
       expect(result).toBeDefined();
       expect(result?.channel.uuid).toBe(created.channel.uuid);
       expect(result?.lineup.items).toHaveLength(1);
+    });
+
+    test('addChannelPrograms keeps the rows already there', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const created = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId),
+      );
+
+      const programIds: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const programId = v4();
+        await drizzle.insert(Program).values({
+          uuid: programId,
+          duration: 30000,
+          type: 'movie',
+          sourceType: 'plex',
+          externalKey: faker.string.alphanumeric({ length: 16 }),
+          externalSourceId: faker.string.alphanumeric({ length: 16 }),
+          title: `Union Movie ${i}`,
+          year: 2020 + i,
+        });
+        programIds.push(programId);
+      }
+
+      const [first] = programIds;
+      if (first === undefined) {
+        throw new Error('expected the inserted programs');
+      }
+
+      channelDb.replaceChannelPrograms(created.channel.uuid, [first]);
+      // The list overlaps what is already there, which the composite primary
+      // key would otherwise reject.
+      channelDb.addChannelPrograms(created.channel.uuid, programIds);
+
+      const rows: { programUuid: string }[] = await drizzle
+        .select({ programUuid: ChannelPrograms.programUuid })
+        .from(ChannelPrograms)
+        .where(eq(ChannelPrograms.channelUuid, created.channel.uuid));
+
+      expect(new Set(rows.map((row) => row.programUuid))).toEqual(
+        new Set(programIds),
+      );
     });
 
     test('should load condensed lineup with offset and limit', async ({
@@ -917,7 +1258,7 @@ describe('ChannelDB', () => {
         new Set([trashedId]),
       );
 
-      expect(changed).toBe(1);
+      expect(changed).toEqual([target.channel.uuid]);
 
       const lineup = await channelDb.loadLineup(target.channel.uuid, true);
       expect(lineup.items).toHaveLength(4);
@@ -961,7 +1302,7 @@ describe('ChannelDB', () => {
 
       const changed = await channelDb.removeProgramsFromAllLineups([trashedId]);
 
-      expect(changed).toBe(1);
+      expect(changed).toEqual([affected.channel.uuid]);
 
       const after = await channelDb.loadLineup(untouched.channel.uuid, true);
       expect(after.items).toEqual(before.items);
@@ -969,8 +1310,117 @@ describe('ChannelDB', () => {
     });
 
     test('is a no-op for an empty id set', async ({ channelDb }) => {
-      expect(await channelDb.removeProgramsFromAllLineups([])).toBe(0);
-      expect(await channelDb.removeProgramsFromAllLineups(new Set())).toBe(0);
+      expect(await channelDb.removeProgramsFromAllLineups([])).toEqual([]);
+      expect(await channelDb.removeProgramsFromAllLineups(new Set())).toEqual(
+        [],
+      );
+    });
+  });
+
+  describe('channel fallback', () => {
+    async function createMovie(drizzle: Fixture['drizzle']) {
+      const programId = v4();
+      await drizzle.insert(Program).values({
+        uuid: programId,
+        duration: 30000,
+        type: 'movie',
+        sourceType: 'plex',
+        externalKey: faker.string.alphanumeric({ length: 16 }),
+        externalSourceId: faker.string.alphanumeric({ length: 16 }),
+        title: faker.word.words(3),
+        year: 2020,
+      });
+      return programId;
+    }
+
+    test('saveChannel stores the fallback program', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const programId = await createMovie(drizzle);
+
+      const { channel } = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId, {
+          number: 820,
+          offline: { mode: 'clip' },
+          fallbackProgramId: programId,
+        }),
+      );
+
+      const fallback = await channelDb.getChannelFallbackPrograms(channel.uuid);
+      expect(fallback?.uuid).toBe(programId);
+    });
+
+    test('updateChannel replaces the fallback program', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const first = await createMovie(drizzle);
+      const second = await createMovie(drizzle);
+      const saveReq = createSaveableChannel(defaultTranscodeConfigId, {
+        number: 821,
+        fallbackProgramId: first,
+      });
+      const { channel } = await channelDb.saveChannel(saveReq);
+
+      await channelDb.updateChannel(channel.uuid, {
+        ...saveReq,
+        fallbackProgramId: second,
+      });
+
+      const fallback = await channelDb.getChannelFallbackPrograms(channel.uuid);
+      expect(fallback?.uuid).toBe(second);
+    });
+
+    test('updateChannel clears the fallback on null and keeps it when omitted', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const programId = await createMovie(drizzle);
+      const saveReq = createSaveableChannel(defaultTranscodeConfigId, {
+        number: 822,
+      });
+      const { channel } = await channelDb.saveChannel({
+        ...saveReq,
+        fallbackProgramId: programId,
+      });
+
+      await channelDb.updateChannel(channel.uuid, saveReq);
+      expect(
+        (await channelDb.getChannelFallbackPrograms(channel.uuid))?.uuid,
+      ).toBe(programId);
+
+      await channelDb.updateChannel(channel.uuid, {
+        ...saveReq,
+        fallbackProgramId: null,
+      });
+      expect(
+        await channelDb.getChannelFallbackPrograms(channel.uuid),
+      ).toBeUndefined();
+    });
+
+    test('copyChannel copies the fallback program', async ({
+      channelDb,
+      defaultTranscodeConfigId,
+      drizzle,
+    }) => {
+      const programId = await createMovie(drizzle);
+      const { channel } = await channelDb.saveChannel(
+        createSaveableChannel(defaultTranscodeConfigId, {
+          number: 823,
+          fallbackProgramId: programId,
+        }),
+      );
+
+      const copy = await channelDb.copyChannel(channel.uuid);
+
+      const fallback = await channelDb.getChannelFallbackPrograms(
+        copy.channel.uuid,
+      );
+      expect(fallback?.uuid).toBe(programId);
     });
   });
 

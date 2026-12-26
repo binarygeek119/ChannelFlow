@@ -1,9 +1,14 @@
+import { globalOptions } from '@/globals.js';
 import { faker } from '@faker-js/faker';
 import { parseXmltv, writeXmltv } from '@iptv/xmltv';
 import { tag } from '@tunarr/types';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { v4 } from 'uuid';
 import type { Artwork } from '../db/schema/Artwork.ts';
 import type { MediaSourceId } from '../db/schema/base.ts';
+import type { MaterializedGuideItem } from '../types/guide.ts';
 import type {
   ProgramGroupingOrmWithRelations,
   ProgramWithRelationsOrm,
@@ -18,7 +23,11 @@ import {
   inMemorySettingsDB,
   setTestGlobalOptions,
 } from '../testing/getFakeSettingsDb.ts';
-import { MaterializedChannelPrograms, XmlTvWriter } from './XmlTvWriter.ts';
+import {
+  MaterializedChannelPrograms,
+  writeChunksAtomically,
+  XmlTvWriter,
+} from './XmlTvWriter.ts';
 
 beforeAll(async () => {
   await setTestGlobalOptions();
@@ -98,6 +107,407 @@ function makeGrouping(
 }
 
 describe('XmlTvWriter', () => {
+  describe('write', () => {
+    let tmpDir: string;
+
+    beforeEach(async () => {
+      tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tunarr-xmltv-'));
+    });
+
+    afterEach(async () => {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    });
+
+    function makeWriter(outputPath: string) {
+      return new XmlTvWriter(
+        inMemorySettingsDB({ settings: { xmltv: { outputPath } } }),
+        { ...globalOptions(), databaseDirectory: tmpDir },
+      );
+    }
+
+    test('writes to the configured path when it is writable', async () => {
+      const configured = path.join(tmpDir, 'custom', 'xmltv.xml');
+      await fs.mkdir(path.dirname(configured));
+      const writer = makeWriter(configured);
+
+      await writer.write([]);
+
+      await expect(fs.readFile(configured, 'utf8')).resolves.toContain('<tv');
+      await expect(writer.resolveOutputPath()).resolves.toBe(configured);
+    });
+
+    test('writes to the default path when the configured directory is missing', async () => {
+      const configured = path.join(tmpDir, 'unmounted', 'xmltv.xml');
+      const writer = makeWriter(configured);
+
+      await writer.write([]);
+
+      const fallback = path.join(tmpDir, 'xmltv.xml');
+      await expect(fs.readFile(fallback, 'utf8')).resolves.toContain('<tv');
+      await expect(fs.stat(path.dirname(configured))).rejects.toThrow();
+      await expect(writer.resolveOutputPath()).resolves.toBe(fallback);
+    });
+
+    test('writes the same document as serialize', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.parse('2026-09-22T00:00:00Z'));
+      try {
+        const outputPath = path.join(tmpDir, 'xmltv.xml');
+        const writer = makeWriter(outputPath);
+        // Enough programmes to span several serialize batches.
+        const channels: MaterializedChannelPrograms[] = [
+          {
+            channel: createChannelOrm({ number: 1, name: 'Channel 1' }),
+            programs: Array.from({ length: 250 }, (_, i) => {
+              const program = makeProgram({ title: `Program ${i}` });
+              return {
+                programming: { type: 'program' as const, program },
+                title: program.title,
+                start: i * 1_800_000,
+                stop: (i + 1) * 1_800_000,
+                durationMs: 1_800_000,
+              };
+            }),
+          },
+        ];
+
+        await writer.write(channels);
+
+        await expect(fs.readFile(outputPath, 'utf8')).resolves.toEqual(
+          await writer.serialize(channels),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test('writes through a symlinked output path', async () => {
+      const target = path.join(tmpDir, 'target.xml');
+      const link = path.join(tmpDir, 'xmltv.xml');
+      await fs.writeFile(target, 'previous guide');
+      await fs.symlink(target, link);
+      const writer = makeWriter(link);
+
+      await writer.write([]);
+
+      expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+      await expect(fs.readFile(target, 'utf8')).resolves.toContain('<tv');
+      expect((await fs.readdir(tmpDir)).sort()).toEqual([
+        'target.xml',
+        'xmltv.xml',
+      ]);
+    });
+
+    test('replaces a scratch file left by a crashed write', async () => {
+      const outputPath = path.join(tmpDir, 'xmltv.xml');
+      await fs.writeFile(`${outputPath}.tmp`, 'partial guide from a crash');
+      const writer = makeWriter(outputPath);
+
+      await writer.write([]);
+
+      await expect(fs.readFile(outputPath, 'utf8')).resolves.toContain('<tv');
+      await expect(fs.readdir(tmpDir)).resolves.toEqual(['xmltv.xml']);
+    });
+
+    test('keeps the previous file when serializing fails', async () => {
+      const outputPath = path.join(tmpDir, 'xmltv.xml');
+      await fs.writeFile(outputPath, 'previous guide');
+      const writer = makeWriter(outputPath);
+      vi.spyOn(writer, 'serializeChunks').mockImplementation(
+        async function* () {
+          yield '<tv>';
+          throw new Error('serialize failed');
+        },
+      );
+
+      await expect(writer.write([])).rejects.toThrow('serialize failed');
+
+      await expect(fs.readFile(outputPath, 'utf8')).resolves.toEqual(
+        'previous guide',
+      );
+      await expect(fs.readdir(tmpDir)).resolves.toEqual(['xmltv.xml']);
+    });
+
+    test('does not corrupt an in-flight reader when replacing the guide', async () => {
+      const outputPath = path.join(tmpDir, 'xmltv.xml');
+      const writer = makeWriter(outputPath);
+
+      const firstChannels: MaterializedChannelPrograms[] = [
+        {
+          channel: createChannelOrm({ number: 1, name: 'Channel One' }),
+          programs: Array.from({ length: 50 }, (_, i) => {
+            const program = makeProgram({
+              title: `First Batch Program ${i}`,
+              summary: `Stardate ${i} `.repeat(20),
+            });
+            return {
+              programming: { type: 'program' as const, program },
+              title: program.title,
+              start: i * 1_800_000,
+              stop: (i + 1) * 1_800_000,
+              durationMs: 1_800_000,
+            };
+          }),
+        },
+      ];
+      const secondChannels: MaterializedChannelPrograms[] = [
+        {
+          channel: createChannelOrm({ number: 2, name: 'Channel Two' }),
+          programs: Array.from({ length: 10 }, (_, i) => {
+            const program = makeProgram({
+              title: `Second Batch Program ${i}`,
+              summary: `Replacement summary ${i}`,
+            });
+            return {
+              programming: { type: 'program' as const, program },
+              title: program.title,
+              start: i * 1_800_000,
+              stop: (i + 1) * 1_800_000,
+              durationMs: 1_800_000,
+            };
+          }),
+        },
+      ];
+
+      await writer.write(firstChannels);
+      const expectedFirst = await fs.readFile(outputPath, 'utf8');
+
+      // Open the file and read only the first 1024 bytes, simulating a client
+      // actively streaming GET /api/xmltv.xml when a guide rebuild lands.
+      const reader = await fs.open(outputPath, 'r');
+      try {
+        const prefixBuf = Buffer.alloc(1024);
+        const { bytesRead } = await reader.read(prefixBuf, 0, 1024, 0);
+        const prefix = prefixBuf.subarray(0, bytesRead).toString('utf8');
+
+        // Overwrite the guide while the reader still holds the old handle.
+        await writer.write(secondChannels);
+
+        // Drain the rest of the open handle from offset bytesRead.
+        const chunks: Buffer[] = [];
+        let offset = bytesRead;
+        while (true) {
+          const buf = Buffer.alloc(4096);
+          const res = await reader.read(buf, 0, buf.length, offset);
+          if (res.bytesRead === 0) break;
+          chunks.push(buf.subarray(0, res.bytesRead));
+          offset += res.bytesRead;
+        }
+        const fullRead = prefix + Buffer.concat(chunks).toString('utf8');
+
+        // Atomic rename keeps the old inode intact until the reader closes it.
+        expect(fullRead).toBe(expectedFirst);
+        expect(() => parseXmltv(fullRead)).not.toThrow();
+      } finally {
+        await reader.close();
+      }
+
+      // New readers see the replacement guide.
+      const latest = await fs.readFile(outputPath, 'utf8');
+      expect(latest).toContain('Second Batch Program 0');
+      expect(latest).not.toContain('First Batch Program 0');
+      expect(() => parseXmltv(latest)).not.toThrow();
+    });
+
+    test('preserves permissions on an existing output file', async () => {
+      const outputPath = path.join(tmpDir, 'xmltv.xml');
+      await fs.writeFile(outputPath, 'previous guide');
+      await fs.chmod(outputPath, 0o640);
+      const writer = makeWriter(outputPath);
+
+      await writer.write([]);
+
+      const stat = await fs.stat(outputPath);
+      expect(stat.mode & 0o777).toBe(0o640);
+    });
+
+    test('does not corrupt an in-flight reader when replacing a symlinked output path', async () => {
+      const target = path.join(tmpDir, 'target.xml');
+      const link = path.join(tmpDir, 'xmltv.xml');
+      await fs.writeFile(target, '');
+      await fs.symlink(target, link);
+      const writer = makeWriter(link);
+
+      const firstChannels: MaterializedChannelPrograms[] = [
+        {
+          channel: createChannelOrm({ number: 1, name: 'Symlink Channel One' }),
+          programs: Array.from({ length: 40 }, (_, i) => {
+            const program = makeProgram({
+              title: `Symlink First ${i}`,
+              summary: `Long symlink description ${i} `.repeat(15),
+            });
+            return {
+              programming: { type: 'program' as const, program },
+              title: program.title,
+              start: i * 1_800_000,
+              stop: (i + 1) * 1_800_000,
+              durationMs: 1_800_000,
+            };
+          }),
+        },
+      ];
+      const secondChannels: MaterializedChannelPrograms[] = [
+        {
+          channel: createChannelOrm({ number: 2, name: 'Symlink Channel Two' }),
+          programs: [
+            {
+              programming: {
+                type: 'program' as const,
+                program: makeProgram({ title: 'Symlink Replacement' }),
+              },
+              title: 'Symlink Replacement',
+              start: 0,
+              stop: 1_800_000,
+              durationMs: 1_800_000,
+            },
+          ],
+        },
+      ];
+
+      await writer.write(firstChannels);
+      const expectedFirst = await fs.readFile(link, 'utf8');
+
+      const reader = await fs.open(link, 'r');
+      try {
+        const prefixBuf = Buffer.alloc(1024);
+        const { bytesRead } = await reader.read(prefixBuf, 0, 1024, 0);
+        const prefix = prefixBuf.subarray(0, bytesRead).toString('utf8');
+
+        await writer.write(secondChannels);
+
+        const chunks: Buffer[] = [];
+        let offset = bytesRead;
+        while (true) {
+          const buf = Buffer.alloc(4096);
+          const res = await reader.read(buf, 0, buf.length, offset);
+          if (res.bytesRead === 0) break;
+          chunks.push(buf.subarray(0, res.bytesRead));
+          offset += res.bytesRead;
+        }
+        const fullRead = prefix + Buffer.concat(chunks).toString('utf8');
+
+        expect(fullRead).toBe(expectedFirst);
+        expect(() => parseXmltv(fullRead)).not.toThrow();
+      } finally {
+        await reader.close();
+      }
+
+      expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+      const latest = await fs.readFile(target, 'utf8');
+      expect(latest).toContain('Symlink Replacement');
+      expect(latest).not.toContain('Symlink First 0');
+      expect((await fs.readdir(tmpDir)).sort()).toEqual([
+        'target.xml',
+        'xmltv.xml',
+      ]);
+    });
+
+    test.each(['EBUSY', 'EXDEV', 'EPERM', 'EACCES'] as const)(
+      'falls back to streaming copy when rename fails with %s',
+      async (code) => {
+        const outputPath = path.join(tmpDir, 'xmltv.xml');
+        await fs.writeFile(outputPath, 'previous guide');
+        const err = Object.assign(new Error(`rename failed: ${code}`), {
+          code,
+        });
+
+        await writeChunksAtomically(
+          outputPath,
+          (async function* () {
+            yield '<tv>';
+            yield '<programme/>';
+            yield '</tv>';
+          })(),
+          () => Promise.reject(err),
+        );
+
+        await expect(fs.readFile(outputPath, 'utf8')).resolves.toBe(
+          '<tv><programme/></tv>',
+        );
+        await expect(fs.readdir(tmpDir)).resolves.toEqual(['xmltv.xml']);
+      },
+    );
+
+    test('rethrows non-fallback rename errors and cleans up the scratch file', async () => {
+      const outputPath = path.join(tmpDir, 'xmltv.xml');
+      await fs.writeFile(outputPath, 'previous guide');
+      const err = Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+
+      await expect(
+        writeChunksAtomically(
+          outputPath,
+          (async function* () {
+            yield '<tv></tv>';
+          })(),
+          () => Promise.reject(err),
+        ),
+      ).rejects.toThrow('no space left');
+
+      await expect(fs.readFile(outputPath, 'utf8')).resolves.toBe(
+        'previous guide',
+      );
+      await expect(fs.readdir(tmpDir)).resolves.toEqual(['xmltv.xml']);
+    });
+
+    test('writes through a dangling symlink and creates the target atomically', async () => {
+      const target = path.join(tmpDir, 'target.xml');
+      const link = path.join(tmpDir, 'xmltv.xml');
+      await fs.symlink(target, link);
+      const writer = makeWriter(link);
+
+      await writer.write([]);
+
+      expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+      await expect(fs.readFile(target, 'utf8')).resolves.toContain('<tv');
+      expect((await fs.readdir(tmpDir)).sort()).toEqual([
+        'target.xml',
+        'xmltv.xml',
+      ]);
+    });
+
+    test('atomically renames across directories when outputPath symlinks to another directory', async () => {
+      const linkDir = path.join(tmpDir, 'links');
+      const targetDir = path.join(tmpDir, 'targets');
+      await fs.mkdir(linkDir);
+      await fs.mkdir(targetDir);
+      const target = path.join(targetDir, 'guide.xml');
+      const link = path.join(linkDir, 'xmltv.xml');
+      await fs.writeFile(target, 'previous guide');
+      await fs.symlink(target, link);
+      const writer = makeWriter(link);
+
+      await writer.write([]);
+
+      expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+      await expect(fs.readFile(target, 'utf8')).resolves.toContain('<tv');
+      await expect(fs.readdir(linkDir)).resolves.toEqual(['xmltv.xml']);
+      await expect(fs.readdir(targetDir)).resolves.toEqual(['guide.xml']);
+    });
+
+    test('falls back to staging beside the symlink when the target directory is not writable', async () => {
+      const linkDir = path.join(tmpDir, 'links');
+      const targetDir = path.join(tmpDir, 'readonly-targets');
+      await fs.mkdir(linkDir);
+      await fs.mkdir(targetDir);
+      const target = path.join(targetDir, 'guide.xml');
+      const link = path.join(linkDir, 'xmltv.xml');
+      await fs.writeFile(target, 'previous guide');
+      await fs.symlink(target, link);
+      await fs.chmod(targetDir, 0o555);
+      try {
+        const writer = makeWriter(link);
+
+        await writer.write([]);
+
+        expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+        await expect(fs.readFile(target, 'utf8')).resolves.toContain('<tv');
+        await expect(fs.readdir(linkDir)).resolves.toEqual(['xmltv.xml']);
+      } finally {
+        await fs.chmod(targetDir, 0o755);
+      }
+    });
+  });
+
   describe('serialize', () => {
     // Rotates through the shapes the writer branches on, so batch splicing is
     // checked against credits, categories, icons and episode numbers.
@@ -182,7 +592,7 @@ describe('XmlTvWriter', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(Date.parse('2026-09-22T00:00:00Z'));
       try {
-        const writer = new XmlTvWriter(inMemorySettingsDB());
+        const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
         // Enough programmes per channel to span several serialize batches.
         const channels: MaterializedChannelPrograms[] = [1, 2, 3].map(
           (number) => ({
@@ -236,7 +646,7 @@ describe('XmlTvWriter', () => {
     }
 
     it('keeps the header when a title contains ?xml', async () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const xml = await writer.serialize([
         channelWithTitles(['Parsing <?xml in Python']),
       ]);
@@ -248,7 +658,7 @@ describe('XmlTvWriter', () => {
     });
 
     it('does not throw when a title contains !DOCTYPE', async () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const xml = await writer.serialize([
         channelWithTitles(['The <!DOCTYPE story']),
       ]);
@@ -259,7 +669,7 @@ describe('XmlTvWriter', () => {
 
   describe('serialized program order', () => {
     function serializeProgram(program: ProgramWithRelationsOrm) {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const xml = writeXmltv(
         writer.generateXmltv([
           {
@@ -357,6 +767,7 @@ describe('XmlTvWriter', () => {
             ...(hasArtwork ? ['icon'] : []),
             ...(type === 'movie' ? [] : ['episode-num', 'episode-num']),
             ...(type === 'track' ? ['video'] : []),
+            'previously-shown',
             'rating',
             ...(hasArtwork ? ['image'] : []),
           ]);
@@ -402,10 +813,150 @@ describe('XmlTvWriter', () => {
         );
         expect(children.map((node) => node.tagName)).toEqual([
           'title',
-          ...(hasArtwork ? ['icon', 'image'] : []),
+          ...(hasArtwork ? ['icon'] : []),
+          'previously-shown',
+          ...(hasArtwork ? ['image'] : []),
         ]);
       },
     );
+
+    test('writes an other_video summary as <desc>', () => {
+      const { xml, children } = serializeProgram(
+        makeProgram({
+          type: 'other_video',
+          title: 'Filler Clip',
+          summary: 'A local NFO plot',
+          sourceType: 'local',
+        }),
+      );
+
+      expect(children.map((node) => node.tagName)).toContain('desc');
+      expect(xml).toContain('<desc>A local NFO plot</desc>');
+    });
+
+    test('marks flex programmes as previously shown', () => {
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
+      const xml = writeXmltv(
+        writer.generateXmltv([
+          {
+            channel: createChannelOrm({ number: 1, name: 'Test Channel' }),
+            programs: [
+              {
+                programming: { type: 'flex' },
+                title: 'Flex',
+                start: Date.parse('2026-09-22T00:00:00Z'),
+                stop: Date.parse('2026-09-22T00:30:00Z'),
+                durationMs: 1_800_000,
+              },
+            ],
+          },
+        ]),
+      );
+      expect(xml).toMatch(
+        /<title>Flex<\/title><previously-shown\s*\/><\/programme>/,
+      );
+    });
+  });
+
+  describe('title and sub-title', () => {
+    function titles(item: Omit<MaterializedGuideItem, 'start' | 'stop'>) {
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
+      const [programme] =
+        writer.generateXmltv([
+          {
+            channel: createChannelOrm({ number: 1, name: 'Test Channel' }),
+            programs: [
+              {
+                ...item,
+                start: Date.parse('2026-09-22T00:00:00Z'),
+                stop: Date.parse('2026-09-22T00:30:00Z'),
+              },
+            ],
+          },
+        ]).programmes ?? [];
+      return {
+        title: programme?.title?.[0]?._value,
+        subTitle: programme?.subTitle?.[0]?._value,
+      };
+    }
+
+    const durationMs = 1_800_000;
+
+    test('movie uses the guide title and has no sub-title', () => {
+      const program = makeProgram({ type: 'movie', title: 'Movie' });
+      expect(
+        titles({
+          programming: { type: 'program', program },
+          title: 'Guide Movie',
+          durationMs,
+        }),
+      ).toEqual({ title: 'Guide Movie', subTitle: undefined });
+    });
+
+    test('episode uses the show title and the episode title as sub-title', () => {
+      const program = makeProgram({
+        type: 'episode',
+        title: 'Episode',
+        showTitle: 'Show',
+      });
+      expect(
+        titles({
+          programming: { type: 'program', program },
+          title: 'Episode',
+          durationMs,
+        }),
+      ).toEqual({ title: 'Show', subTitle: 'Episode' });
+    });
+
+    test('episode titled like its show has no sub-title', () => {
+      const program = makeProgram({
+        type: 'episode',
+        title: 'Show',
+        showTitle: 'Show',
+      });
+      expect(
+        titles({
+          programming: { type: 'program', program },
+          title: 'Show',
+          durationMs,
+        }),
+      ).toEqual({ title: 'Show', subTitle: undefined });
+    });
+
+    test('track uses the album title and prefixes the sub-title with it', () => {
+      const program = makeProgram({
+        type: 'track',
+        title: 'Song',
+        album: makeGrouping({ type: 'album', title: 'Album' }),
+      } as Partial<ProgramWithRelationsOrm>);
+      expect(
+        titles({
+          programming: { type: 'program', program },
+          title: 'Song',
+          durationMs,
+        }),
+      ).toEqual({ title: 'Album', subTitle: 'Album - Song' });
+    });
+
+    test('flex uses the guide title', () => {
+      expect(
+        titles({ programming: { type: 'flex' }, title: 'Off Air', durationMs }),
+      ).toEqual({ title: 'Off Air', subTitle: undefined });
+    });
+
+    test('redirect names the target channel', () => {
+      expect(
+        titles({
+          programming: {
+            type: 'redirect',
+            channelId: v4(),
+            channelNumber: 7,
+            channelName: 'Seven',
+          },
+          durationMs,
+        }),
+      ).toEqual({ title: 'Redirect to Channel 7', subTitle: undefined });
+    });
   });
 
   describe('television', () => {
@@ -502,13 +1053,13 @@ describe('XmlTvWriter', () => {
     ];
 
     test('escapes summaries', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const output = writer.generateXmltv(channels);
       expect(output.programmes[0]?.desc?.[0]?._value).includes('&amp;');
     });
 
     test('adds and escapes genres as categories', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const output = writer.generateXmltv(channels);
       expect(output.programmes[0]?.category?.map((c) => c._value)).toEqual([
         'Comedy',
@@ -519,7 +1070,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('adds and escapes tags as keywords', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const output = writer.generateXmltv(channels);
       expect(output.programmes[0]?.keyword?.map((c) => c._value)).toEqual([
         'Theme Park',
@@ -529,7 +1080,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('zero-pads single digit onscreen season and episode numbers', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const output = writer.generateXmltv(channels);
       const onscreenEpisodeNum = output.programmes[0]?.episodeNum?.find(
         (e) => e.system === 'onscreen',
@@ -538,7 +1089,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('generates xmltv_ns format with 0-based indices', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const output = writer.generateXmltv(channels);
       const xmltvNs = output.programmes[0]?.episodeNum?.find(
         (e) => e.system === 'xmltv_ns',
@@ -547,7 +1098,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('handles double digit season and episode numbers', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const channels: MaterializedChannelPrograms[] = [
         {
           channel: createChannel(),
@@ -577,7 +1128,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('omits season number for season 0 (specials) in xmltv_ns', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const channels: MaterializedChannelPrograms[] = [
         {
           channel: createChannel(),
@@ -880,12 +1431,31 @@ describe('XmlTvWriter', () => {
         expect(url).toBe(`{{host}}/api/programs/${programId}/artwork/poster`);
       });
 
-      test('other_video returns undefined when no poster artwork', () => {
+      // Local scanners store only a thumbnail for these types.
+      test.each(['other_video', 'music_video'] as const)(
+        '%s uses thumbnail when it has no poster',
+        (type) => {
+          const programId = v4();
+          const program = makeProgram({
+            uuid: programId,
+            type,
+            sourceType: 'local',
+            artwork: [makeArtwork('thumbnail')],
+          });
+
+          const url = resolveArtworkUrl(program, { useShowPoster: false });
+          expect(url).toBe(
+            `{{host}}/api/programs/${programId}/artwork/thumbnail`,
+          );
+        },
+      );
+
+      test('other_video returns undefined when it has no poster or thumbnail', () => {
         const programId = v4();
         const program = makeProgram({
           uuid: programId,
           type: 'other_video',
-          artwork: [makeArtwork('thumbnail')],
+          artwork: [makeArtwork('fanart')],
         });
 
         const url = resolveArtworkUrl(program, { useShowPoster: false });
@@ -1071,7 +1641,7 @@ describe('XmlTvWriter', () => {
 
   describe('credits', () => {
     test('maps cast type to actor credits', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const channels: MaterializedChannelPrograms[] = [
         {
           channel: createChannel(),
@@ -1110,7 +1680,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('escapes quotes, apostrophes, and ampersands in actor roles', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const xml = writeXmltv(
         writer.generateXmltv([
           {
@@ -1157,7 +1727,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('maps director, writer, and producer credits correctly', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const channels: MaterializedChannelPrograms[] = [
         {
           channel: createChannel(),
@@ -1206,7 +1776,7 @@ describe('XmlTvWriter', () => {
 
   describe('duration and metadata', () => {
     test('omits length when duration is zero or negative', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const channels: MaterializedChannelPrograms[] = [
         {
           channel: createChannel(),
@@ -1233,7 +1803,7 @@ describe('XmlTvWriter', () => {
     });
 
     test('adds video present: false for tracks', () => {
-      const writer = new XmlTvWriter(inMemorySettingsDB());
+      const writer = new XmlTvWriter(inMemorySettingsDB(), globalOptions());
       const channels: MaterializedChannelPrograms[] = [
         {
           channel: createChannel(),

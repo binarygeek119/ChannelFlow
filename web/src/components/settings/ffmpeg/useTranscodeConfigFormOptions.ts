@@ -6,6 +6,8 @@ import { TranscodeConfigSchema } from '@tunarr/types/schemas';
 import { useSnackbar } from 'notistack';
 import type z from 'zod';
 import {
+  getApiEtvTranscodeConfigsByIdCompatibilityQueryKey,
+  getApiEtvTranscodeConfigsByIdHardwareQueryKey,
   getApiTranscodeConfigsQueryKey,
   postApiTranscodeConfigsMutation,
   putApiTranscodeConfigsByIdMutation,
@@ -15,6 +17,8 @@ type Opts = {
   initialConfig: z.input<typeof TranscodeConfigSchema>;
   isNew?: boolean;
   onSave: (newConfig: TranscodeConfig) => void;
+  // Called after a new config is created, e.g. to move to its edit page.
+  onCreated?: (newConfig: TranscodeConfig) => void;
 };
 
 export const useBaseTranscodeConfigFormOptions = (
@@ -32,6 +36,7 @@ export const useBaseTranscodeConfigFormOptions = (
 export const useTranscodeConfigFormOptions = ({
   initialConfig,
   onSave,
+  onCreated,
   isNew,
 }: Opts) => {
   const snackbar = useSnackbar();
@@ -45,10 +50,27 @@ export const useTranscodeConfigFormOptions = ({
         variant: 'success',
       });
       onSave(ret);
-      return queryClient.invalidateQueries({
-        queryKey: getApiTranscodeConfigsQueryKey(),
-        exact: false,
-      });
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: getApiTranscodeConfigsQueryKey(),
+          exact: false,
+        }),
+
+        // A saved codec or hardware change moves the config in or out of what
+        // the ErsatzTV next backend accepts, so both notices have to re-read it.
+        queryClient.invalidateQueries({
+          queryKey: getApiEtvTranscodeConfigsByIdCompatibilityQueryKey({
+            path: { id: ret.id },
+          }),
+          exact: false,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getApiEtvTranscodeConfigsByIdHardwareQueryKey({
+            path: { id: ret.id },
+          }),
+          exact: false,
+        }),
+      ]);
     },
     onError: (e) => {
       console.error(e);
@@ -63,15 +85,16 @@ export const useTranscodeConfigFormOptions = ({
 
   const newConfigMutation = useMutation({
     ...postApiTranscodeConfigsMutation(),
-    onSuccess: (ret) => {
+    onSuccess: async (ret) => {
       snackbar.enqueueSnackbar(t`Successfully saved config!`, {
         variant: 'success',
       });
       onSave(ret);
-      return queryClient.invalidateQueries({
+      await queryClient.invalidateQueries({
         queryKey: getApiTranscodeConfigsQueryKey(),
         exact: false,
       });
+      onCreated?.(ret);
     },
     onError: (e) => {
       console.error(e);

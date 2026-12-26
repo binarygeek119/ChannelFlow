@@ -8,11 +8,11 @@
   "author": "chrisbenincasa",
   "type": "module",
   "scripts": {
-    "bundle": "tsgo",
-    "build": "tsgo --declaration",
-    "build-dev": "tsgo --declaration --watch",
+    "bundle": "tsc",
+    "build": "tsc --declaration",
+    "build-dev": "tsc --declaration --watch",
     "clean": "rimraf ./dist/",
-    "dev": "tsgo --declaration --watch",
+    "dev": "tsc --declaration --watch",
     "generate-search-diagram": "tsx scripts/generate_search_diagram.ts",
     "lint": "oxlint src/",
     "test": "vitest --run"
@@ -32,6 +32,10 @@
     },
     "./types": {
       "types": "./dist/src/types/index.d.ts"
+    },
+    "./channel-templates": {
+      "types": "./dist/src/channel-templates/presets.d.ts",
+      "default": "./dist/src/channel-templates/presets.js"
     }
   },
   "main": "index.ts",
@@ -42,13 +46,14 @@
     "lodash-es": "catalog:",
     "random-js": "catalog:",
     "tslib": "^2.6.2",
+    "uuid": "^9.0.1",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@rollup/plugin-swc": "^0.4.0",
     "@types/lodash-es": "4.17.9",
     "@types/node": "22.10.7",
-    "@typescript/native-preview": "catalog:",
+    "@types/uuid": "^9.0.8",
     "@vitest/coverage-v8": "catalog:vitest",
     "rimraf": "^5.0.5",
     "ts-essentials": "^9.4.2",

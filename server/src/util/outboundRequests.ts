@@ -257,8 +257,9 @@ const guardedLookup: LookupFunction = (hostname, options, callback) => {
 type ConnectionCallback = (err: Error | null, socket?: unknown) => void;
 
 /**
- * `createConnection` exists on http.Agent and https.Agent at runtime but is not
- * declared on the type, so it has to be named here to wrap it.
+ * The subset of `createConnection` this guard relies on. The declared Agent
+ * signature requires a socket in the error callback, so the guard uses this
+ * narrower view to report a blocked address without one.
  */
 type AgentWithCreateConnection = {
   createConnection: (
@@ -268,7 +269,7 @@ type AgentWithCreateConnection = {
 };
 
 function guardAgentConnections<T extends http.Agent>(agent: T): T {
-  const target = agent as T & AgentWithCreateConnection;
+  const target: AgentWithCreateConnection = agent;
   // bind() is untyped here (strictBindCallApply is off for this package), so the
   // bound function is narrowed back to the signature declared above.
   const createConnection = target.createConnection.bind(target);
@@ -315,11 +316,20 @@ function guardAgentConnections<T extends http.Agent>(agent: T): T {
  * Both agents are needed: axios hands follow-redirects an agent per protocol and
  * it re-selects on each hop, so an http -> https redirect would otherwise escape
  * the guard.
+ *
+ * keepAlive and timeout match Node's global agent. Without keepAlive every
+ * request opens a new socket and repeats the DNS lookup.
  */
+const guardedAgentOptions = {
+  keepAlive: true,
+  timeout: 5_000,
+  lookup: guardedLookup,
+} as const;
+
 export const outboundRequestGuard = {
   ...outboundRedirectGuard,
-  httpAgent: guardAgentConnections(new http.Agent({ lookup: guardedLookup })),
-  httpsAgent: guardAgentConnections(new https.Agent({ lookup: guardedLookup })),
+  httpAgent: guardAgentConnections(new http.Agent(guardedAgentOptions)),
+  httpsAgent: guardAgentConnections(new https.Agent(guardedAgentOptions)),
 } as const;
 
 /**

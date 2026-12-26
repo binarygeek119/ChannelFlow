@@ -53,8 +53,7 @@ export const SlotFillerDialogPanel = () => {
     const { unsubscribe } = watch((value, info) => {
       if (
         value.type &&
-        (value.type === 'movie' ||
-          value.type === 'custom-show' ||
+        (value.type === 'custom-show' ||
           value.type === 'show' ||
           value.type === 'smart-collection') &&
         info.name?.startsWith('filler')
@@ -172,16 +171,16 @@ export const SlotFillerDialogPanel = () => {
                   })?.helperText;
                   return (
                     <FormControl fullWidth>
-                      <InputLabel>Order</InputLabel>
-                      <Select label="Order" {...field}>
+                      <InputLabel>{t`Order`}</InputLabel>
+                      <Select label={t`Order`} {...field}>
                         {map(opts, ({ description, value }) => (
                           <MenuItem key={value} value={value}>
-                            {description}
+                            {t(description)}
                           </MenuItem>
                         ))}
                       </Select>
                       {helperText && (
-                        <FormHelperText>{helperText}</FormHelperText>
+                        <FormHelperText>{t(helperText)}</FormHelperText>
                       )}
                     </FormControl>
                   );

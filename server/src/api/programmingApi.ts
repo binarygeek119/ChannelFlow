@@ -39,7 +39,6 @@ import { ArtworkTypes } from '../db/schema/Artwork.ts';
 import type { RemoteSourceType } from '../db/schema/base.js';
 import { RemoteSourceTypes, type MediaSourceId } from '../db/schema/base.js';
 
-import { match } from 'ts-pattern';
 import { ForceScanCommand } from '../commands/ForceScanCommand.ts';
 import { GetProgramGroupingById } from '../commands/GetProgramGroupingById.ts';
 import { MaterializeProgramGroupings } from '../commands/MaterializeProgramGroupings.ts';
@@ -208,9 +207,11 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
           mediaSourceId: z.uuid().optional(),
           libraryId: z.uuid().optional(),
         }),
-        body: z.object({
-          filter: SearchFilterQuerySchema.optional(),
-        }),
+        body: z
+          .object({
+            filter: SearchFilterQuerySchema.optional(),
+          })
+          .nullable(),
         response: {
           200: z.object({
             facetValues: z.record(z.string(), z.number()),
@@ -225,7 +226,7 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
           facetQuery: req.query.facetQuery,
           facetName: req.params.facetName,
           libraryId: req.query.libraryId,
-          filter: req.body.filter,
+          filter: req.body?.filter,
           mediaSourceId: req.query.mediaSourceId,
         },
       );
@@ -405,7 +406,10 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
 
       if (!program) {
         return res.status(404).send('Program not found');
-      } else if (!program.mediaSourceId) {
+      } else if (
+        !program.mediaSourceId ||
+        program.sourceType === 'remote_stream'
+      ) {
         return res
           .status(404)
           .send('Program has no associated media source ID');
@@ -500,29 +504,33 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
         const materialized = await container
           .get<MaterializeProgramsCommand>(MaterializeProgramsCommand)
           .execute(results);
-        const result = match(grouping.type)
-          .returnType<ProgramChildrenResult>()
-          .with('album', () => ({
-            total,
-            result: {
-              type: 'track',
-              programs: materialized.filter(
-                (p): p is MusicTrack => p.type === 'track',
-              ),
-            },
-            size: materialized.length,
-          }))
-          .with('season', () => ({
-            total,
-            result: {
-              type: 'episode',
-              programs: materialized.filter(
-                (p): p is Episode => p.type === 'episode',
-              ),
-            },
-            size: materialized.length,
-          }))
-          .exhaustive();
+        let result: ProgramChildrenResult;
+        switch (grouping.type) {
+          case 'album':
+            result = {
+              total,
+              result: {
+                type: 'track',
+                programs: materialized.filter(
+                  (p): p is MusicTrack => p.type === 'track',
+                ),
+              },
+              size: materialized.length,
+            };
+            break;
+          case 'season':
+            result = {
+              total,
+              result: {
+                type: 'episode',
+                programs: materialized.filter(
+                  (p): p is Episode => p.type === 'episode',
+                ),
+              },
+              size: materialized.length,
+            };
+            break;
+        }
         return res.send(result);
       } else {
         const { total, results } = await req.serverCtx.programDB.getChildren(
@@ -534,29 +542,33 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
         const materialized = await container
           .get<MaterializeProgramGroupings>(MaterializeProgramGroupings)
           .execute(results);
-        const result = match(grouping.type)
-          .returnType<ProgramChildrenResult>()
-          .with('artist', () => ({
-            total,
-            result: {
-              type: 'album',
-              programs: materialized.filter(
-                (p): p is MusicAlbum => p.type === 'album',
-              ),
-            },
-            size: materialized.length,
-          }))
-          .with('show', () => ({
-            total,
-            result: {
-              type: 'season',
-              programs: materialized.filter(
-                (p): p is Season => p.type === 'season',
-              ),
-            },
-            size: materialized.length,
-          }))
-          .exhaustive();
+        let result: ProgramChildrenResult;
+        switch (grouping.type) {
+          case 'artist':
+            result = {
+              total,
+              result: {
+                type: 'album',
+                programs: materialized.filter(
+                  (p): p is MusicAlbum => p.type === 'album',
+                ),
+              },
+              size: materialized.length,
+            };
+            break;
+          case 'show':
+            result = {
+              total,
+              result: {
+                type: 'season',
+                programs: materialized.filter(
+                  (p): p is Season => p.type === 'season',
+                ),
+              },
+              size: materialized.length,
+            };
+            break;
+        }
         return res.send(result);
       }
     },
@@ -595,7 +607,10 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
 
       if (program) {
         externalId = program.externalIds.find(
-          (eid) => eid.sourceType === 'jellyfin' || eid.sourceType === 'plex',
+          (eid) =>
+            eid.sourceType === 'jellyfin' ||
+            eid.sourceType === 'emby' ||
+            eid.sourceType === 'plex',
         );
       } else {
         const grouping = await req.serverCtx.programDB.getProgramGrouping(
@@ -605,7 +620,10 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
           return res.status(404).send(`Program ${req.params.id} not found.`);
         }
         externalId = grouping.externalIds.find(
-          (eid) => eid.sourceType === 'jellyfin' || eid.sourceType === 'plex',
+          (eid) =>
+            eid.sourceType === 'jellyfin' ||
+            eid.sourceType === 'emby' ||
+            eid.sourceType === 'plex',
         );
       }
 
@@ -625,7 +643,7 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
       );
 
       if (isNil(server)) {
-        return res.status(404).send();
+        return res.status(404).send(`Could not find media source for program`);
       }
 
       switch (externalId.sourceType) {
@@ -671,6 +689,36 @@ export const programmingApi: RouterPluginAsyncCallback = async (fastify) => {
         }
         case 'jellyfin': {
           const url = `${server.uri}/web/#/details?id=${externalId.externalKey}`;
+          if (!req.query.forward) {
+            return res.send({ url });
+          }
+
+          return res.redirect(url, 302).send();
+        }
+        case 'emby': {
+          // Emby Web needs the server ID to resolve the item. Tunarr does not
+          // store it, so read it from the server. Without it, Emby Web falls
+          // back to the server the browser is signed in to.
+          const params = new URLSearchParams({ id: externalId.externalKey });
+          const api =
+            await req.serverCtx.mediaSourceApiFactory.getEmbyApiClientForMediaSource(
+              server,
+            );
+          const systemInfo = await api.getSystemInfo();
+          if (systemInfo.isFailure()) {
+            logger.warn(
+              systemInfo.error,
+              'Could not fetch server ID for Emby media source %s',
+              server.uuid,
+            );
+          } else {
+            const serverId = systemInfo.get().Id;
+            if (isNonEmptyString(serverId)) {
+              params.set('serverId', serverId);
+            }
+          }
+
+          const url = `${server.uri}/web/index.html#!/item?${params.toString()}`;
           if (!req.query.forward) {
             return res.send({ url });
           }

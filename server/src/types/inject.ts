@@ -30,6 +30,8 @@ const KEYS = {
   HlsSession: Symbol.for('HlsSession'),
   HlsSlowerSession: Symbol.for('HlsSlowerSession'),
   ConcatSession: Symbol.for('ConcatSession'),
+  EtvNextSession: Symbol.for('EtvNextSession'),
+  EtvNextTroubleshootRunner: Symbol.for('EtvNextTroubleshootRunner'),
   HlsSessionProvder: Symbol.for('HlsSessionProvider'),
   ProgramStreamFactory: Symbol.for('Factory<ProgramStream>'),
   ProgramStreamPlugin: Symbol.for('ProgramStreamPlugin'),
@@ -58,6 +60,7 @@ const KEYS = {
   LocalMediaCanonicalizer: Symbol.for('LocalMediaCanonicalizer'),
   ContentSourceUpdateFactory: Symbol.for('ContentSourceUpdateFactory'),
 
+  ChannelLineupLock: Symbol.for('ChannelLineupLock'),
   FillerPicker: Symbol.for('FillerPicker'),
   ChannelCache: Symbol.for('ChannelCache'),
   SearchService: Symbol.for('SearchService'),
@@ -107,7 +110,6 @@ const KEYS = {
   ChannelProgramRepository: Symbol.for('ChannelProgramRepository'),
   ChannelReadOpsRepository: Symbol.for('ChannelReadOpsRepository'),
   LineupRepository: Symbol.for('LineupRepository'),
-  ChannelConfigRepository: Symbol.for('ChannelConfigRepository'),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

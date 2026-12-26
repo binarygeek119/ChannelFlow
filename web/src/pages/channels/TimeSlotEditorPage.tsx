@@ -1,5 +1,7 @@
 import { RotatingLoopIcon } from '@/components/base/LoadingIcon.tsx';
 import ChannelLineupList from '@/components/channel_config/ChannelLineupList.tsx';
+import { RebuildEachCycleField } from '@/components/slot_scheduler/RebuildEachCycleField.tsx';
+import { ResetScheduleDialog } from '@/components/slot_scheduler/ResetScheduleDialog.tsx';
 import { TimeSlotFormProvider } from '@/components/slot_scheduler/TimeSlotFormProvider.tsx';
 import { TimeSlotTable } from '@/components/slot_scheduler/TimeSlotTable.tsx';
 import {
@@ -7,11 +9,12 @@ import {
   OneWeekMillis,
   dropdownValueToOverflow,
   flexOptions,
+  initialRebuildEachCycle,
   latenessOptions,
-  lineupItemAppearsInSchedule,
   overflowOptions,
   overflowToDropdownValue,
   padOptions,
+  slotScheduleSaveRequest,
   unavailableCustomShowSlotIndexes,
 } from '@/helpers/slotSchedulerUtil.ts';
 import { v4 } from 'uuid';
@@ -22,7 +25,12 @@ import type {
 import { useChannelEditorLazy } from '@/store/selectors.ts';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowBack, Autorenew, ExpandMore } from '@mui/icons-material';
+import {
+  ArrowBack,
+  Autorenew,
+  ExpandMore,
+  RestartAlt,
+} from '@mui/icons-material';
 import type { SelectChangeEvent } from '@mui/material';
 import {
   Alert,
@@ -45,7 +53,6 @@ import {
 import { DateTimePicker } from '@mui/x-date-pickers';
 import { useQueryClient } from '@tanstack/react-query';
 import { dayjsMod } from '@tunarr/shared';
-import { seq } from '@tunarr/shared/util';
 import type {
   MaterializedTimeSlotSchedule,
   TimeSlotSchedule,
@@ -55,7 +62,6 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import {
-  filter,
   flatMap,
   groupBy,
   head,
@@ -78,8 +84,10 @@ import { useSlotProgramOptions } from '../../hooks/programming_controls/useSlotP
 import { NumericFormControllerText } from '../../components/util/TypedController.tsx';
 import { invalidateTaggedQueries } from '../../helpers/queryUtil.ts';
 import { toggle } from '../../helpers/util.ts';
+import { useScheduleEditNotice } from '../../hooks/slot_scheduler/useScheduleEditNotice.ts';
 import { useScheduleSlots } from '../../hooks/slot_scheduler/useScheduleSlots.ts';
 import { useChannelSchedule } from '../../hooks/useChannelSchedule.ts';
+import { useResetChannelSchedule } from '../../hooks/useResetChannelSchedule.ts';
 import { useUpdateLineup } from '../../hooks/useUpdateLineup.ts';
 import { resetLineup } from '../../store/channelEditor/actions.ts';
 import type { Maybe } from '../../types/util.ts';
@@ -102,7 +110,7 @@ const defaultTimeSlotSchedule: TimeSlotSchedule = {
 
 function convertToViewModel(
   schedule: MaterializedTimeSlotSchedule,
-): TimeSlotForm {
+): Omit<TimeSlotForm, 'rebuildEachCycle'> {
   return {
     ...schedule,
     slots: map(schedule.slots, (slot) => ({
@@ -129,6 +137,12 @@ export default function TimeSlotEditorPage() {
     useState<Maybe<{ seed?: number[]; discardCount?: number }>>();
 
   const [settingsOpen, setSettingsOpen] = useState(true);
+  const [confirmResetSchedule, setConfirmResetSchedule] = useState(false);
+
+  const canResetRebuildingSchedule =
+    Boolean(channelSchedule.rebuildEachCycle) &&
+    channelSchedule.schedule?.type === 'time' &&
+    !(channel?.onDemand.enabled ?? false);
 
   const theme = useTheme();
   const smallViewport = useMediaQuery(theme.breakpoints.down('sm'));
@@ -136,10 +150,15 @@ export default function TimeSlotEditorPage() {
   const [isCalculatingSlots, toggleIsCalculatingSlots] = useToggle(false);
 
   const formMethods = useForm<TimeSlotForm>({
-    defaultValues:
-      channelSchedule.schedule?.type === 'time'
+    defaultValues: {
+      ...(channelSchedule.schedule?.type === 'time'
         ? convertToViewModel(channelSchedule.schedule)
-        : defaultTimeSlotSchedule,
+        : defaultTimeSlotSchedule),
+      rebuildEachCycle: initialRebuildEachCycle(
+        channelSchedule,
+        channel?.onDemand.enabled ?? false,
+      ),
+    },
     // mode: 'all',
   });
 
@@ -167,6 +186,7 @@ export default function TimeSlotEditorPage() {
 
   const queryClient = useQueryClient();
   const snackbar = useSnackbar();
+  const notifyScheduleEdit = useScheduleEditNotice();
   const updateLineupMutation = useUpdateLineup({
     onSuccess() {
       queryClient
@@ -183,49 +203,62 @@ export default function TimeSlotEditorPage() {
     },
   });
 
+  const resetScheduleMutation = useResetChannelSchedule({
+    onSuccess(data, variables) {
+      if (variables.body?.slotIndex !== undefined) {
+        const count = data.resetSlotIndexes?.length ?? 1;
+        snackbar.enqueueSnackbar(
+          plural(count, {
+            one: 'Slot reset. Rebuilding after the program currently on air.',
+            other:
+              '# linked slots reset. Rebuilding after the program currently on air.',
+          }),
+          { variant: 'success' },
+        );
+      } else {
+        snackbar.enqueueSnackbar(
+          t`Schedule reset. Rebuilding after the program currently on air.`,
+          { variant: 'success' },
+        );
+      }
+    },
+    onError(error) {
+      const message = getApiErrorMessage(error) ?? error.message;
+      snackbar.enqueueSnackbar(t`Error resetting schedule. ${message}`, {
+        variant: 'error',
+      });
+    },
+  });
+
   const resetLineupToSaved = useCallback(() => {
     resetLineup();
     reset();
   }, [reset]);
 
   const onSave = () => {
+    const { rebuildEachCycle, ...form } = getValues();
     const schedule = {
-      ...getValues(),
+      ...form,
       timeZoneOffset: new Date().getTimezoneOffset(),
       type: 'time',
     } satisfies TimeSlotSchedule;
-
-    // Find programs that have active slots
-    const filteredLineup = filter(materializeOriginalProgramList(), (item) =>
-      lineupItemAppearsInSchedule(getValues('slots'), item),
-    );
 
     updateLineupMutation.mutate(
       {
         path: {
           id: channel!.id,
         },
-        body: {
-          type: 'time',
+        body: slotScheduleSaveRequest(
           schedule,
-          programs: seq.collect(filteredLineup, (l) => {
-            switch (l.type) {
-              case 'custom':
-              case 'content':
-                return l.id;
-              case 'redirect':
-              case 'flex':
-              case 'filler':
-                return null;
-            }
-          }),
-          seed: randomState?.seed,
-          discardCount: randomState?.discardCount,
-        },
+          materializeOriginalProgramList(),
+          randomState,
+          rebuildEachCycle,
+        ),
       },
       {
-        onSuccess() {
-          reset(schedule, { keepDirty: false });
+        onSuccess(data) {
+          notifyScheduleEdit(data.scheduleEdit);
+          reset({ ...schedule, rebuildEachCycle }, { keepDirty: false });
         },
       },
     );
@@ -304,9 +337,9 @@ export default function TimeSlotEditorPage() {
         {unavailableSlotCount > 0 && (
           <Alert severity="error">
             {plural(unavailableSlotCount, {
-              one: '# slot uses a custom show that is empty or deleted. Fix or remove it before saving.',
+              one: '# slot uses a playlist that is empty or deleted. Fix or remove it before saving.',
               other:
-                '# slots use a custom show that is empty or deleted. Fix or remove them before saving.',
+                '# slots use a playlist that is empty or deleted. Fix or remove them before saving.',
             })}
           </Alert>
         )}
@@ -315,13 +348,51 @@ export default function TimeSlotEditorPage() {
             <Typography sx={{ flexGrow: 1, fontWeight: 600 }}>
               <Trans>Time Slots</Trans>
             </Typography>
+            {canResetRebuildingSchedule && (
+              <Button
+                variant="outlined"
+                color="warning"
+                size="small"
+                startIcon={<RestartAlt />}
+                disabled={resetScheduleMutation.isPending}
+                onClick={() => setConfirmResetSchedule(true)}
+              >
+                <Trans>Reset schedule</Trans>
+              </Button>
+            )}
           </Stack>
           <Divider sx={{ my: 2 }} />
           <TimeSlotFormProvider {...formMethods} slotArray={slotArray}>
             <SlotProgrammingOptionsProvider>
-              <TimeSlotTable />
+              <TimeSlotTable
+                canResetSlots={canResetRebuildingSchedule}
+                resetDisabledReason={
+                  isDirty
+                    ? t`Save or discard changes before starting a slot over`
+                    : undefined
+                }
+                isResettingSlot={resetScheduleMutation.isPending}
+                onResetSlot={(slotIndex) =>
+                  resetScheduleMutation.mutate({
+                    path: { id: channel!.id },
+                    body: { slotIndex },
+                  })
+                }
+              />
             </SlotProgrammingOptionsProvider>
           </TimeSlotFormProvider>
+          <ResetScheduleDialog
+            open={confirmResetSchedule}
+            mode="channel"
+            isPending={resetScheduleMutation.isPending}
+            onConfirm={() =>
+              resetScheduleMutation.mutate({
+                path: { id: channel!.id },
+                body: {},
+              })
+            }
+            onClose={() => setConfirmResetSchedule(false)}
+          />
           <Divider sx={{ my: 2 }} />
           <Stack direction="row">
             <Typography sx={{ flexGrow: 1, fontWeight: '600' }}>
@@ -340,6 +411,18 @@ export default function TimeSlotEditorPage() {
                 columns={16}
                 justifyContent={'flex-start'}
               >
+                <Grid size={{ sm: 16 }} sx={{ mt: 2 }}>
+                  <Controller
+                    control={control}
+                    name="rebuildEachCycle"
+                    render={({ field }) => (
+                      <RebuildEachCycleField
+                        value={field.value}
+                        onChange={field.onChange}
+                      />
+                    )}
+                  />
+                </Grid>
                 <Grid size={{ sm: 16, md: 5 }}>
                   <FormControl fullWidth margin="normal">
                     <InputLabel>
@@ -387,7 +470,7 @@ export default function TimeSlotEditorPage() {
                         <Select label={t`Max Lateness`} {...field}>
                           {latenessOptions.map((opt) => (
                             <MenuItem key={opt.value} value={opt.value}>
-                              {opt.description}
+                              {t(opt.description)}
                             </MenuItem>
                           ))}
                         </Select>
@@ -422,7 +505,7 @@ export default function TimeSlotEditorPage() {
                         >
                           {overflowOptions.map((opt) => (
                             <MenuItem key={opt.value} value={opt.value}>
-                              {opt.description}
+                              {t(opt.description)}
                             </MenuItem>
                           ))}
                         </Select>
@@ -450,7 +533,7 @@ export default function TimeSlotEditorPage() {
                         <Select label={t`Pad Times`} {...field}>
                           {padOptions.map((opt) => (
                             <MenuItem key={opt.value} value={opt.value}>
-                              {opt.description}
+                              {t(opt.description)}
                             </MenuItem>
                           ))}
                         </Select>
@@ -478,7 +561,7 @@ export default function TimeSlotEditorPage() {
                         <Select label={t`Flex Style`} {...field}>
                           {flexOptions.map((opt) => (
                             <MenuItem key={opt.value} value={opt.value}>
-                              {opt.description}
+                              {t(opt.description)}
                             </MenuItem>
                           ))}
                         </Select>

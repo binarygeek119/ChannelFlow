@@ -57,6 +57,8 @@ export const AllProgramFields = [
   'program.plexFilePath',
   'program.plexRatingKey',
   'program.rating',
+  'program.audienceRating',
+  'program.criticRating',
   'program.seasonIcon',
   'program.seasonNumber',
   'program.seasonUuid',
@@ -75,12 +77,14 @@ export const AllProgramFields = [
 
 type ProgramUpsertFields = StrictExclude<
   Replace<ProgramField, 'program.', ''>,
-  'uuid' | 'createdAt'
+  'uuid' | 'createdAt' | 'streamSelectionProfileId'
 >;
 
 const ProgramUpsertIgnoreFields = [
   'program.uuid',
   'program.createdAt',
+  // Stream selection is a Tunarr setting, not metadata supplied by a scanner.
+  'program.streamSelectionProfileId',
   // 'program.tvShowUuid',
   // 'program.albumUuid',
   // 'program.artistUuid',

@@ -5,11 +5,11 @@ import type {
 } from '@tunarr/types/api';
 import { inject } from 'inversify';
 import { isEmpty } from 'lodash-es';
-import { match } from 'ts-pattern';
 import type z from 'zod';
 import { ApiProgramConverters } from '../api/ApiProgramConverters.ts';
 import type { IProgramDB } from '../db/interfaces/IProgramDB.ts';
 import { MediaSourceDB } from '../db/mediaSourceDB.ts';
+import type { ProgramStateRepository } from '../db/program/ProgramStateRepository.ts';
 import type { ProgramGroupingOrmWithRelations } from '../db/schema/derivedTypes.ts';
 import type { ProgramSearchDocument } from '../services/MeilisearchService.ts';
 import {
@@ -17,14 +17,15 @@ import {
   MeilisearchService,
 } from '../services/MeilisearchService.ts';
 import { KEYS } from '../types/inject.ts';
-import type { Path } from '../types/path.ts';
 import type { Maybe } from '../types/util.ts';
 import { groupByUniq } from '../util/index.ts';
 import { InjectLogger } from '../util/inject.ts';
 import type { Logger } from '../util/logging/LoggerFactory.ts';
 import {
+  findDanglingSearchDocumentIds,
   isProgramGroupingDocument,
   isTerminalProgramDocument,
+  resolveRestrictSearchFields,
 } from '../util/search.ts';
 
 export class SearchProgramsCommand {
@@ -34,6 +35,8 @@ export class SearchProgramsCommand {
     @inject(MeilisearchService) private searchService: MeilisearchService,
     @inject(MediaSourceDB) private mediaSourceDB: MediaSourceDB,
     @inject(KEYS.ProgramDB) private programDB: IProgramDB,
+    @inject(KEYS.ProgramStateRepository)
+    private programStateRepo: ProgramStateRepository,
   ) {}
 
   async execute(
@@ -49,9 +52,7 @@ export class SearchProgramsCommand {
       },
       mediaSourceId: req.mediaSourceId,
       libraryId: req.libraryId,
-      // TODO not a great cast...
-      restrictSearchTo: req.query
-        .restrictSearchTo as Path<ProgramSearchDocument>[],
+      restrictSearchTo: resolveRestrictSearchFields(req.query.restrictSearchTo),
       facets: ['type'],
       sort: req.query.sort ?? undefined,
     });
@@ -92,6 +93,12 @@ export class SearchProgramsCommand {
       this.programDB.getProgramGroupings([...groupingIds.values()]),
       this.programDB.getProgramGroupingChildCounts([...groupingIds.values()]),
     ]);
+
+    const danglingIds = await this.pruneDanglingDocuments(
+      result.results,
+      new Set(Object.keys(programs)),
+      new Set(Object.keys(groupings)),
+    );
 
     const results = seq.collect(result.results, (searchDoc) => {
       const mediaSourceId = decodeCaseSensitiveId(searchDoc.mediaSourceId);
@@ -136,24 +143,29 @@ export class SearchProgramsCommand {
           let parent: Maybe<ProgramGroupingOrmWithRelations>;
           let grandparent: Maybe<ProgramGroupingOrmWithRelations>;
           if (req.expandParents) {
-            match(program)
-              .with({ type: 'episode' }, (ep) => {
-                if (ep.seasonUuid) {
-                  parent = groupings[ep.seasonUuid];
+            switch (program.type) {
+              case 'episode':
+                if (program.seasonUuid) {
+                  parent = groupings[program.seasonUuid];
                 }
-                if (ep.tvShowUuid) {
-                  grandparent = groupings[ep.tvShowUuid];
+                if (program.tvShowUuid) {
+                  grandparent = groupings[program.tvShowUuid];
                 }
-              })
-              .with({ type: 'track' }, (track) => {
-                if (track.albumUuid) {
-                  parent = groupings[track.albumUuid];
+                break;
+              case 'track':
+                if (program.albumUuid) {
+                  parent = groupings[program.albumUuid];
                 }
-                if (track.artistUuid) {
-                  grandparent = groupings[track.artistUuid];
+                if (program.artistUuid) {
+                  grandparent = groupings[program.artistUuid];
                 }
-              })
-              .otherwise(() => void 0);
+                break;
+              case 'movie':
+              case 'music_video':
+              case 'other_video':
+              case 'remote_stream':
+                break;
+            }
           }
 
           return ApiProgramConverters.convertProgram(
@@ -175,19 +187,89 @@ export class SearchProgramsCommand {
       return;
     });
 
+    const totalHits = Math.max(
+      0,
+      (result.type === 'search' ? result.totalHits : result.total) -
+        danglingIds.length,
+    );
+
     return {
       results,
       page:
         result.type === 'search'
           ? result.page
           : Math.floor((result.offset ?? 0) / (result.limit ?? 20)),
-      totalHits: result.type === 'search' ? result.totalHits : result.total,
+      totalHits,
       totalPages:
         result.type === 'search'
-          ? result.totalPages
-          : Math.ceil(result.total / limit),
+          ? danglingIds.length === 0
+            ? result.totalPages
+            : Math.ceil(totalHits / result.hitsPerPage)
+          : Math.ceil(totalHits / limit),
       facetDistribution:
         result.type === 'search' ? result.facetDistribution : undefined,
     };
+  }
+
+  /**
+   * Scanners index a row only after writing it, so a hit with no row is stale.
+   * Removes those hits from the index and returns their ids.
+   *
+   * The loaded maps can be partial when a chunked query fails, so each
+   * candidate is re-checked with lookups that throw instead. Deleting while
+   * the client pages through results shifts later pages, so the next page may
+   * skip a few items until the stale documents are gone.
+   */
+  private async pruneDanglingDocuments(
+    docs: readonly ProgramSearchDocument[],
+    loadedProgramIds: ReadonlySet<string>,
+    loadedGroupingIds: ReadonlySet<string>,
+  ): Promise<string[]> {
+    const candidateIds = new Set(
+      findDanglingSearchDocumentIds(docs, loadedProgramIds, loadedGroupingIds),
+    );
+    if (candidateIds.size === 0) {
+      return [];
+    }
+
+    let danglingIds: string[];
+    try {
+      const ids = [...candidateIds];
+      const [programIds, groupingIds] = await Promise.all([
+        this.programStateRepo.findExistingProgramIds(ids),
+        this.programStateRepo.findExistingGroupingIds(ids),
+      ]);
+      danglingIds = findDanglingSearchDocumentIds(
+        docs.filter((doc) => candidateIds.has(doc.id)),
+        programIds,
+        groupingIds,
+      );
+    } catch (e) {
+      this.logger.warn(e, 'Could not confirm stale search documents');
+      return [];
+    }
+
+    if (danglingIds.length === 0) {
+      return [];
+    }
+
+    this.logger.info(
+      'Removing %d search document(s) with no matching DB row',
+      danglingIds.length,
+    );
+    this.searchService
+      .deleteByIds(danglingIds)
+      .then((task) =>
+        task ? this.searchService.monitorTask(task.taskUid) : undefined,
+      )
+      .catch((e) => {
+        this.logger.warn(
+          e,
+          'Failed to remove %d stale document(s)',
+          danglingIds.length,
+        );
+      });
+
+    return danglingIds;
   }
 }

@@ -12,8 +12,11 @@
     "lint-staged": "lint-staged --allow-empty",
     "lint-changed": "./scripts/lint-changed.sh",
     "preflight": "./scripts/preflight.sh",
+    "docker-test": "./scripts/docker-test.sh",
+    "test:docker-entrypoint": "./scripts/test-docker-entrypoint.sh",
     "test": "turbo run test",
     "preinstall": "npx only-allow pnpm",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .husky || true",
     "generate-docs-script": "tsx scripts/generate-docs-script.ts",
     "knip": "knip"
   },
@@ -33,18 +36,21 @@
     "prettier": "^3.5.1",
     "semver": "^7.7.3",
     "tsx": "^4.20.5",
-    "turbo": "^2.5.3",
+    "turbo": "^2.11.10",
     "typescript": "catalog:",
     "vitest": "catalog:vitest"
   },
   "engines": {
     "node": "22"
   },
-  "packageManager": "pnpm@10.28.0",
+  "packageManager": "pnpm@12.15.0",
   "lint-staged": {
-    "*.{ts,tsx}": [
+    "*.{ts,tsx,mts,cts}": [
       "prettier --write",
       "oxlint --fix --no-error-on-unmatched-pattern"
+    ],
+    "!(*.ts|*.tsx|*.mts|*.cts)": [
+      "prettier --write --ignore-unknown"
     ]
   }
 }

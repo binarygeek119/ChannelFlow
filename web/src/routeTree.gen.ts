@@ -10,17 +10,10 @@
 
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as WelcomeRouteImport } from './routes/welcome';
-import { Route as WeatherRouteImport } from './routes/weather';
 import { Route as SystemRouteImport } from './routes/system';
 import { Route as SettingsRouteImport } from './routes/settings';
 import { Route as SearchRouteImport } from './routes/search';
-import { Route as QuickpinRouteImport } from './routes/quickpin';
-import { Route as NewsRouteImport } from './routes/news';
-import { Route as LoginRouteImport } from './routes/login';
 import { Route as GuideRouteImport } from './routes/guide';
-import { Route as EmergencyRouteImport } from './routes/emergency';
-import { Route as CreditsRouteImport } from './routes/credits';
-import { Route as CommercialbrainzRouteImport } from './routes/commercialbrainz';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as SystemIndexRouteImport } from './routes/system/index';
 import { Route as Media_sourcesIndexRouteImport } from './routes/media_sources_/index';
@@ -33,23 +26,19 @@ import { Route as SystemDebugRouteImport } from './routes/system/debug';
 import { Route as SettingsXmltvRouteImport } from './routes/settings/xmltv';
 import { Route as SettingsSourcesRouteImport } from './routes/settings/sources';
 import { Route as SettingsScannerRouteImport } from './routes/settings/scanner';
-import { Route as SettingsQuickpinRouteImport } from './routes/settings/quickpin';
-import { Route as SettingsOffairRouteImport } from './routes/settings/offair';
-import { Route as SettingsMusicPacksRouteImport } from './routes/settings/music-packs';
 import { Route as SettingsHdhrRouteImport } from './routes/settings/hdhr';
 import { Route as SettingsGeneralRouteImport } from './routes/settings/general';
 import { Route as SettingsFfmpegRouteImport } from './routes/settings/ffmpeg';
 import { Route as SettingsFeaturesRouteImport } from './routes/settings/features';
-import { Route as SettingsEmergencyRouteImport } from './routes/settings/emergency';
-import { Route as SettingsCommercialbrainzRouteImport } from './routes/settings/commercialbrainz';
-import { Route as SettingsCommercialDetectRouteImport } from './routes/settings/commercial-detect';
-import { Route as SettingsApppasswordRouteImport } from './routes/settings/apppassword';
-import { Route as SettingsAiRouteImport } from './routes/settings/ai';
+import { Route as ProfilesTranscodeRouteImport } from './routes/profiles/transcode';
+import { Route as ProfilesStreamSelectionRouteImport } from './routes/profiles/stream-selection';
+import { Route as LibraryRemoteSourcesRouteImport } from './routes/library/remote-sources';
+import { Route as LibraryPlaylistsRouteImport } from './routes/library/playlists';
 import { Route as LibraryFillersRouteImport } from './routes/library/fillers';
 import { Route as LibraryCustomShowsRouteImport } from './routes/library/custom-shows';
 import { Route as ChannelsTestRouteImport } from './routes/channels_/test';
-import { Route as ChannelsPresetsRouteImport } from './routes/channels_/presets';
 import { Route as ChannelsNewRouteImport } from './routes/channels_/new';
+import { Route as ChannelsAutoCreateRouteImport } from './routes/channels_/auto-create';
 import { Route as ChannelsChannelIdRouteRouteImport } from './routes/channels_/$channelId/route';
 import { Route as Media_sourcesMediaSourceIdIndexRouteImport } from './routes/media_sources_/$mediaSourceId/index';
 import { Route as LibraryTrashIndexRouteImport } from './routes/library/trash_/index';
@@ -57,24 +46,31 @@ import { Route as LibrarySmart_collectionsIndexRouteImport } from './routes/libr
 import { Route as ChannelsChannelIdIndexRouteImport } from './routes/channels_/$channelId/index';
 import { Route as SettingsFfmpegNewRouteImport } from './routes/settings/ffmpeg_/new';
 import { Route as SettingsFfmpegConfigIdRouteImport } from './routes/settings/ffmpeg_/$configId';
+import { Route as ProfilesTranscodeNewRouteImport } from './routes/profiles/transcode_/new';
+import { Route as ProfilesTranscodeConfigIdRouteImport } from './routes/profiles/transcode_/$configId';
+import { Route as ProfilesStreamSelectionNewRouteImport } from './routes/profiles/stream-selection_/new';
+import { Route as ProfilesStreamSelectionProfileIdRouteImport } from './routes/profiles/stream-selection_/$profileId';
 import { Route as MediaProgramTypeProgramIdRouteImport } from './routes/media_/$programType.$programId';
 import { Route as LibrarySmart_collectionsIdRouteImport } from './routes/library/smart_collections/$id';
+import { Route as LibraryRemoteSourcesNewRouteImport } from './routes/library/remote-sources_/new';
+import { Route as LibraryCustomShowsSplatRouteImport } from './routes/library/custom-shows_/$';
 import { Route as ChannelsChannelIdWatchRouteImport } from './routes/channels_/$channelId/watch';
+import { Route as LibraryPlaylistsNewRouteRouteImport } from './routes/library/playlists_/new/route';
+import { Route as LibraryPlaylistsShowIdRouteRouteImport } from './routes/library/playlists_/$showId/route';
 import { Route as LibraryFillersNewRouteRouteImport } from './routes/library/fillers_/new/route';
 import { Route as LibraryFillersFillerIdRouteRouteImport } from './routes/library/fillers_/$fillerId/route';
-import { Route as LibraryCustomShowsNewRouteRouteImport } from './routes/library/custom-shows_/new/route';
-import { Route as LibraryCustomShowsShowIdRouteRouteImport } from './routes/library/custom-shows_/$showId/route';
+import { Route as LibraryPlaylistsNewIndexRouteImport } from './routes/library/playlists_/new/index';
 import { Route as LibraryFillersNewIndexRouteImport } from './routes/library/fillers_/new/index';
-import { Route as LibraryCustomShowsNewIndexRouteImport } from './routes/library/custom-shows_/new/index';
 import { Route as ChannelsChannelIdProgrammingIndexRouteImport } from './routes/channels_/$channelId/programming/index';
 import { Route as ChannelsChannelIdEditIndexRouteImport } from './routes/channels_/$channelId/edit/index';
 import { Route as Media_sourcesMediaSourceIdLibrariesLibraryIdRouteImport } from './routes/media_sources_/$mediaSourceId/libraries_.$libraryId';
+import { Route as LibraryRemoteSourcesSourceIdEditRouteImport } from './routes/library/remote-sources_/$sourceId/edit';
+import { Route as LibraryPlaylistsNewProgrammingRouteImport } from './routes/library/playlists_/new/programming';
+import { Route as LibraryPlaylistsShowIdProgrammingRouteImport } from './routes/library/playlists_/$showId/programming';
+import { Route as LibraryPlaylistsShowIdEditRouteImport } from './routes/library/playlists_/$showId/edit';
 import { Route as LibraryFillersNewProgrammingRouteImport } from './routes/library/fillers_/new/programming';
 import { Route as LibraryFillersFillerIdProgrammingRouteImport } from './routes/library/fillers_/$fillerId/programming';
 import { Route as LibraryFillersFillerIdEditRouteImport } from './routes/library/fillers_/$fillerId/edit';
-import { Route as LibraryCustomShowsNewProgrammingRouteImport } from './routes/library/custom-shows_/new/programming';
-import { Route as LibraryCustomShowsShowIdProgrammingRouteImport } from './routes/library/custom-shows_/$showId/programming';
-import { Route as LibraryCustomShowsShowIdEditRouteImport } from './routes/library/custom-shows_/$showId/edit';
 import { Route as ChannelsChannelIdProgrammingTimeSlotEditorRouteImport } from './routes/channels_/$channelId/programming/time-slot-editor';
 import { Route as ChannelsChannelIdProgrammingSlotEditorRouteImport } from './routes/channels_/$channelId/programming/slot-editor';
 import { Route as ChannelsChannelIdProgrammingAddRouteImport } from './routes/channels_/$channelId/programming/add';
@@ -82,11 +78,6 @@ import { Route as ChannelsChannelIdProgrammingAddRouteImport } from './routes/ch
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const WeatherRoute = WeatherRouteImport.update({
-  id: '/weather',
-  path: '/weather',
   getParentRoute: () => rootRouteImport,
 } as any);
 const SystemRoute = SystemRouteImport.update({
@@ -104,39 +95,9 @@ const SearchRoute = SearchRouteImport.update({
   path: '/search',
   getParentRoute: () => rootRouteImport,
 } as any);
-const QuickpinRoute = QuickpinRouteImport.update({
-  id: '/quickpin',
-  path: '/quickpin',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const NewsRoute = NewsRouteImport.update({
-  id: '/news',
-  path: '/news',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any);
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const EmergencyRoute = EmergencyRouteImport.update({
-  id: '/emergency',
-  path: '/emergency',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const CreditsRoute = CreditsRouteImport.update({
-  id: '/credits',
-  path: '/credits',
-  getParentRoute: () => rootRouteImport,
-} as any);
-const CommercialbrainzRoute = CommercialbrainzRouteImport.update({
-  id: '/commercialbrainz',
-  path: '/commercialbrainz',
   getParentRoute: () => rootRouteImport,
 } as any);
 const IndexRoute = IndexRouteImport.update({
@@ -199,21 +160,6 @@ const SettingsScannerRoute = SettingsScannerRouteImport.update({
   path: '/scanner',
   getParentRoute: () => SettingsRoute,
 } as any);
-const SettingsQuickpinRoute = SettingsQuickpinRouteImport.update({
-  id: '/quickpin',
-  path: '/quickpin',
-  getParentRoute: () => SettingsRoute,
-} as any);
-const SettingsOffairRoute = SettingsOffairRouteImport.update({
-  id: '/offair',
-  path: '/offair',
-  getParentRoute: () => SettingsRoute,
-} as any);
-const SettingsMusicPacksRoute = SettingsMusicPacksRouteImport.update({
-  id: '/music-packs',
-  path: '/music-packs',
-  getParentRoute: () => SettingsRoute,
-} as any);
 const SettingsHdhrRoute = SettingsHdhrRouteImport.update({
   id: '/hdhr',
   path: '/hdhr',
@@ -234,32 +180,25 @@ const SettingsFeaturesRoute = SettingsFeaturesRouteImport.update({
   path: '/features',
   getParentRoute: () => SettingsRoute,
 } as any);
-const SettingsEmergencyRoute = SettingsEmergencyRouteImport.update({
-  id: '/emergency',
-  path: '/emergency',
-  getParentRoute: () => SettingsRoute,
+const ProfilesTranscodeRoute = ProfilesTranscodeRouteImport.update({
+  id: '/profiles/transcode',
+  path: '/profiles/transcode',
+  getParentRoute: () => rootRouteImport,
 } as any);
-const SettingsCommercialbrainzRoute =
-  SettingsCommercialbrainzRouteImport.update({
-    id: '/commercialbrainz',
-    path: '/commercialbrainz',
-    getParentRoute: () => SettingsRoute,
-  } as any);
-const SettingsCommercialDetectRoute =
-  SettingsCommercialDetectRouteImport.update({
-    id: '/commercial-detect',
-    path: '/commercial-detect',
-    getParentRoute: () => SettingsRoute,
-  } as any);
-const SettingsApppasswordRoute = SettingsApppasswordRouteImport.update({
-  id: '/apppassword',
-  path: '/apppassword',
-  getParentRoute: () => SettingsRoute,
+const ProfilesStreamSelectionRoute = ProfilesStreamSelectionRouteImport.update({
+  id: '/profiles/stream-selection',
+  path: '/profiles/stream-selection',
+  getParentRoute: () => rootRouteImport,
 } as any);
-const SettingsAiRoute = SettingsAiRouteImport.update({
-  id: '/ai',
-  path: '/ai',
-  getParentRoute: () => SettingsRoute,
+const LibraryRemoteSourcesRoute = LibraryRemoteSourcesRouteImport.update({
+  id: '/library/remote-sources',
+  path: '/library/remote-sources',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibraryPlaylistsRoute = LibraryPlaylistsRouteImport.update({
+  id: '/library/playlists',
+  path: '/library/playlists',
+  getParentRoute: () => rootRouteImport,
 } as any);
 const LibraryFillersRoute = LibraryFillersRouteImport.update({
   id: '/library/fillers',
@@ -276,14 +215,14 @@ const ChannelsTestRoute = ChannelsTestRouteImport.update({
   path: '/channels/test',
   getParentRoute: () => rootRouteImport,
 } as any);
-const ChannelsPresetsRoute = ChannelsPresetsRouteImport.update({
-  id: '/channels_/presets',
-  path: '/channels/presets',
-  getParentRoute: () => rootRouteImport,
-} as any);
 const ChannelsNewRoute = ChannelsNewRouteImport.update({
   id: '/channels_/new',
   path: '/channels/new',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ChannelsAutoCreateRoute = ChannelsAutoCreateRouteImport.update({
+  id: '/channels_/auto-create',
+  path: '/channels/auto-create',
   getParentRoute: () => rootRouteImport,
 } as any);
 const ChannelsChannelIdRouteRoute = ChannelsChannelIdRouteRouteImport.update({
@@ -323,6 +262,29 @@ const SettingsFfmpegConfigIdRoute = SettingsFfmpegConfigIdRouteImport.update({
   path: '/ffmpeg/$configId',
   getParentRoute: () => SettingsRoute,
 } as any);
+const ProfilesTranscodeNewRoute = ProfilesTranscodeNewRouteImport.update({
+  id: '/profiles/transcode_/new',
+  path: '/profiles/transcode/new',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ProfilesTranscodeConfigIdRoute =
+  ProfilesTranscodeConfigIdRouteImport.update({
+    id: '/profiles/transcode_/$configId',
+    path: '/profiles/transcode/$configId',
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const ProfilesStreamSelectionNewRoute =
+  ProfilesStreamSelectionNewRouteImport.update({
+    id: '/profiles/stream-selection_/new',
+    path: '/profiles/stream-selection/new',
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const ProfilesStreamSelectionProfileIdRoute =
+  ProfilesStreamSelectionProfileIdRouteImport.update({
+    id: '/profiles/stream-selection_/$profileId',
+    path: '/profiles/stream-selection/$profileId',
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const MediaProgramTypeProgramIdRoute =
   MediaProgramTypeProgramIdRouteImport.update({
     id: '/media_/$programType/$programId',
@@ -335,11 +297,33 @@ const LibrarySmart_collectionsIdRoute =
     path: '/library/smart_collections/$id',
     getParentRoute: () => rootRouteImport,
   } as any);
+const LibraryRemoteSourcesNewRoute = LibraryRemoteSourcesNewRouteImport.update({
+  id: '/library/remote-sources_/new',
+  path: '/library/remote-sources/new',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LibraryCustomShowsSplatRoute = LibraryCustomShowsSplatRouteImport.update({
+  id: '/library/custom-shows_/$',
+  path: '/library/custom-shows/$',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const ChannelsChannelIdWatchRoute = ChannelsChannelIdWatchRouteImport.update({
   id: '/watch',
   path: '/watch',
   getParentRoute: () => ChannelsChannelIdRouteRoute,
 } as any);
+const LibraryPlaylistsNewRouteRoute =
+  LibraryPlaylistsNewRouteRouteImport.update({
+    id: '/library/playlists_/new',
+    path: '/library/playlists/new',
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const LibraryPlaylistsShowIdRouteRoute =
+  LibraryPlaylistsShowIdRouteRouteImport.update({
+    id: '/library/playlists_/$showId',
+    path: '/library/playlists/$showId',
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const LibraryFillersNewRouteRoute = LibraryFillersNewRouteRouteImport.update({
   id: '/library/fillers_/new',
   path: '/library/fillers/new',
@@ -351,29 +335,17 @@ const LibraryFillersFillerIdRouteRoute =
     path: '/library/fillers/$fillerId',
     getParentRoute: () => rootRouteImport,
   } as any);
-const LibraryCustomShowsNewRouteRoute =
-  LibraryCustomShowsNewRouteRouteImport.update({
-    id: '/library/custom-shows_/new',
-    path: '/library/custom-shows/new',
-    getParentRoute: () => rootRouteImport,
-  } as any);
-const LibraryCustomShowsShowIdRouteRoute =
-  LibraryCustomShowsShowIdRouteRouteImport.update({
-    id: '/library/custom-shows_/$showId',
-    path: '/library/custom-shows/$showId',
-    getParentRoute: () => rootRouteImport,
+const LibraryPlaylistsNewIndexRoute =
+  LibraryPlaylistsNewIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => LibraryPlaylistsNewRouteRoute,
   } as any);
 const LibraryFillersNewIndexRoute = LibraryFillersNewIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => LibraryFillersNewRouteRoute,
 } as any);
-const LibraryCustomShowsNewIndexRoute =
-  LibraryCustomShowsNewIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => LibraryCustomShowsNewRouteRoute,
-  } as any);
 const ChannelsChannelIdProgrammingIndexRoute =
   ChannelsChannelIdProgrammingIndexRouteImport.update({
     id: '/programming/',
@@ -392,6 +364,30 @@ const Media_sourcesMediaSourceIdLibrariesLibraryIdRoute =
     path: '/media_sources/$mediaSourceId/libraries/$libraryId',
     getParentRoute: () => rootRouteImport,
   } as any);
+const LibraryRemoteSourcesSourceIdEditRoute =
+  LibraryRemoteSourcesSourceIdEditRouteImport.update({
+    id: '/library/remote-sources_/$sourceId/edit',
+    path: '/library/remote-sources/$sourceId/edit',
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const LibraryPlaylistsNewProgrammingRoute =
+  LibraryPlaylistsNewProgrammingRouteImport.update({
+    id: '/programming',
+    path: '/programming',
+    getParentRoute: () => LibraryPlaylistsNewRouteRoute,
+  } as any);
+const LibraryPlaylistsShowIdProgrammingRoute =
+  LibraryPlaylistsShowIdProgrammingRouteImport.update({
+    id: '/programming',
+    path: '/programming',
+    getParentRoute: () => LibraryPlaylistsShowIdRouteRoute,
+  } as any);
+const LibraryPlaylistsShowIdEditRoute =
+  LibraryPlaylistsShowIdEditRouteImport.update({
+    id: '/edit',
+    path: '/edit',
+    getParentRoute: () => LibraryPlaylistsShowIdRouteRoute,
+  } as any);
 const LibraryFillersNewProgrammingRoute =
   LibraryFillersNewProgrammingRouteImport.update({
     id: '/programming',
@@ -409,24 +405,6 @@ const LibraryFillersFillerIdEditRoute =
     id: '/edit',
     path: '/edit',
     getParentRoute: () => LibraryFillersFillerIdRouteRoute,
-  } as any);
-const LibraryCustomShowsNewProgrammingRoute =
-  LibraryCustomShowsNewProgrammingRouteImport.update({
-    id: '/programming',
-    path: '/programming',
-    getParentRoute: () => LibraryCustomShowsNewRouteRoute,
-  } as any);
-const LibraryCustomShowsShowIdProgrammingRoute =
-  LibraryCustomShowsShowIdProgrammingRouteImport.update({
-    id: '/programming',
-    path: '/programming',
-    getParentRoute: () => LibraryCustomShowsShowIdRouteRoute,
-  } as any);
-const LibraryCustomShowsShowIdEditRoute =
-  LibraryCustomShowsShowIdEditRouteImport.update({
-    id: '/edit',
-    path: '/edit',
-    getParentRoute: () => LibraryCustomShowsShowIdRouteRoute,
   } as any);
 const ChannelsChannelIdProgrammingTimeSlotEditorRoute =
   ChannelsChannelIdProgrammingTimeSlotEditorRouteImport.update({
@@ -449,36 +427,25 @@ const ChannelsChannelIdProgrammingAddRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
-  '/commercialbrainz': typeof CommercialbrainzRoute;
-  '/credits': typeof CreditsRoute;
-  '/emergency': typeof EmergencyRoute;
   '/guide': typeof GuideRoute;
-  '/login': typeof LoginRoute;
-  '/news': typeof NewsRoute;
-  '/quickpin': typeof QuickpinRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/system': typeof SystemRouteWithChildren;
-  '/weather': typeof WeatherRoute;
   '/welcome': typeof WelcomeRoute;
   '/channels/$channelId': typeof ChannelsChannelIdRouteRouteWithChildren;
+  '/channels/auto-create': typeof ChannelsAutoCreateRoute;
   '/channels/new': typeof ChannelsNewRoute;
-  '/channels/presets': typeof ChannelsPresetsRoute;
   '/channels/test': typeof ChannelsTestRoute;
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
-  '/settings/ai': typeof SettingsAiRoute;
-  '/settings/apppassword': typeof SettingsApppasswordRoute;
-  '/settings/commercial-detect': typeof SettingsCommercialDetectRoute;
-  '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
-  '/settings/emergency': typeof SettingsEmergencyRoute;
+  '/library/playlists': typeof LibraryPlaylistsRoute;
+  '/library/remote-sources': typeof LibraryRemoteSourcesRoute;
+  '/profiles/stream-selection': typeof ProfilesStreamSelectionRoute;
+  '/profiles/transcode': typeof ProfilesTranscodeRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
-  '/settings/music-packs': typeof SettingsMusicPacksRoute;
-  '/settings/offair': typeof SettingsOffairRoute;
-  '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
   '/settings/sources': typeof SettingsSourcesRoute;
   '/settings/xmltv': typeof SettingsXmltvRoute;
@@ -490,13 +457,19 @@ export interface FileRoutesByFullPath {
   '/library': typeof LibraryIndexRoute;
   '/media_sources': typeof Media_sourcesIndexRoute;
   '/system/': typeof SystemIndexRoute;
-  '/library/custom-shows/$showId': typeof LibraryCustomShowsShowIdRouteRouteWithChildren;
-  '/library/custom-shows/new': typeof LibraryCustomShowsNewRouteRouteWithChildren;
   '/library/fillers/$fillerId': typeof LibraryFillersFillerIdRouteRouteWithChildren;
   '/library/fillers/new': typeof LibraryFillersNewRouteRouteWithChildren;
+  '/library/playlists/$showId': typeof LibraryPlaylistsShowIdRouteRouteWithChildren;
+  '/library/playlists/new': typeof LibraryPlaylistsNewRouteRouteWithChildren;
   '/channels/$channelId/watch': typeof ChannelsChannelIdWatchRoute;
+  '/library/custom-shows/$': typeof LibraryCustomShowsSplatRoute;
+  '/library/remote-sources/new': typeof LibraryRemoteSourcesNewRoute;
   '/library/smart_collections/$id': typeof LibrarySmart_collectionsIdRoute;
   '/media/$programType/$programId': typeof MediaProgramTypeProgramIdRoute;
+  '/profiles/stream-selection/$profileId': typeof ProfilesStreamSelectionProfileIdRoute;
+  '/profiles/stream-selection/new': typeof ProfilesStreamSelectionNewRoute;
+  '/profiles/transcode/$configId': typeof ProfilesTranscodeConfigIdRoute;
+  '/profiles/transcode/new': typeof ProfilesTranscodeNewRoute;
   '/settings/ffmpeg/$configId': typeof SettingsFfmpegConfigIdRoute;
   '/settings/ffmpeg/new': typeof SettingsFfmpegNewRoute;
   '/channels/$channelId/': typeof ChannelsChannelIdIndexRoute;
@@ -506,48 +479,38 @@ export interface FileRoutesByFullPath {
   '/channels/$channelId/programming/add': typeof ChannelsChannelIdProgrammingAddRoute;
   '/channels/$channelId/programming/slot-editor': typeof ChannelsChannelIdProgrammingSlotEditorRoute;
   '/channels/$channelId/programming/time-slot-editor': typeof ChannelsChannelIdProgrammingTimeSlotEditorRoute;
-  '/library/custom-shows/$showId/edit': typeof LibraryCustomShowsShowIdEditRoute;
-  '/library/custom-shows/$showId/programming': typeof LibraryCustomShowsShowIdProgrammingRoute;
-  '/library/custom-shows/new/programming': typeof LibraryCustomShowsNewProgrammingRoute;
   '/library/fillers/$fillerId/edit': typeof LibraryFillersFillerIdEditRoute;
   '/library/fillers/$fillerId/programming': typeof LibraryFillersFillerIdProgrammingRoute;
   '/library/fillers/new/programming': typeof LibraryFillersNewProgrammingRoute;
+  '/library/playlists/$showId/edit': typeof LibraryPlaylistsShowIdEditRoute;
+  '/library/playlists/$showId/programming': typeof LibraryPlaylistsShowIdProgrammingRoute;
+  '/library/playlists/new/programming': typeof LibraryPlaylistsNewProgrammingRoute;
+  '/library/remote-sources/$sourceId/edit': typeof LibraryRemoteSourcesSourceIdEditRoute;
   '/media_sources/$mediaSourceId/libraries/$libraryId': typeof Media_sourcesMediaSourceIdLibrariesLibraryIdRoute;
   '/channels/$channelId/edit': typeof ChannelsChannelIdEditIndexRoute;
   '/channels/$channelId/programming': typeof ChannelsChannelIdProgrammingIndexRoute;
-  '/library/custom-shows/new/': typeof LibraryCustomShowsNewIndexRoute;
   '/library/fillers/new/': typeof LibraryFillersNewIndexRoute;
+  '/library/playlists/new/': typeof LibraryPlaylistsNewIndexRoute;
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
-  '/commercialbrainz': typeof CommercialbrainzRoute;
-  '/credits': typeof CreditsRoute;
-  '/emergency': typeof EmergencyRoute;
   '/guide': typeof GuideRoute;
-  '/login': typeof LoginRoute;
-  '/news': typeof NewsRoute;
-  '/quickpin': typeof QuickpinRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
-  '/weather': typeof WeatherRoute;
   '/welcome': typeof WelcomeRoute;
+  '/channels/auto-create': typeof ChannelsAutoCreateRoute;
   '/channels/new': typeof ChannelsNewRoute;
-  '/channels/presets': typeof ChannelsPresetsRoute;
   '/channels/test': typeof ChannelsTestRoute;
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
-  '/settings/ai': typeof SettingsAiRoute;
-  '/settings/apppassword': typeof SettingsApppasswordRoute;
-  '/settings/commercial-detect': typeof SettingsCommercialDetectRoute;
-  '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
-  '/settings/emergency': typeof SettingsEmergencyRoute;
+  '/library/playlists': typeof LibraryPlaylistsRoute;
+  '/library/remote-sources': typeof LibraryRemoteSourcesRoute;
+  '/profiles/stream-selection': typeof ProfilesStreamSelectionRoute;
+  '/profiles/transcode': typeof ProfilesTranscodeRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
-  '/settings/music-packs': typeof SettingsMusicPacksRoute;
-  '/settings/offair': typeof SettingsOffairRoute;
-  '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
   '/settings/sources': typeof SettingsSourcesRoute;
   '/settings/xmltv': typeof SettingsXmltvRoute;
@@ -559,11 +522,17 @@ export interface FileRoutesByTo {
   '/library': typeof LibraryIndexRoute;
   '/media_sources': typeof Media_sourcesIndexRoute;
   '/system': typeof SystemIndexRoute;
-  '/library/custom-shows/$showId': typeof LibraryCustomShowsShowIdRouteRouteWithChildren;
   '/library/fillers/$fillerId': typeof LibraryFillersFillerIdRouteRouteWithChildren;
+  '/library/playlists/$showId': typeof LibraryPlaylistsShowIdRouteRouteWithChildren;
   '/channels/$channelId/watch': typeof ChannelsChannelIdWatchRoute;
+  '/library/custom-shows/$': typeof LibraryCustomShowsSplatRoute;
+  '/library/remote-sources/new': typeof LibraryRemoteSourcesNewRoute;
   '/library/smart_collections/$id': typeof LibrarySmart_collectionsIdRoute;
   '/media/$programType/$programId': typeof MediaProgramTypeProgramIdRoute;
+  '/profiles/stream-selection/$profileId': typeof ProfilesStreamSelectionProfileIdRoute;
+  '/profiles/stream-selection/new': typeof ProfilesStreamSelectionNewRoute;
+  '/profiles/transcode/$configId': typeof ProfilesTranscodeConfigIdRoute;
+  '/profiles/transcode/new': typeof ProfilesTranscodeNewRoute;
   '/settings/ffmpeg/$configId': typeof SettingsFfmpegConfigIdRoute;
   '/settings/ffmpeg/new': typeof SettingsFfmpegNewRoute;
   '/channels/$channelId': typeof ChannelsChannelIdIndexRoute;
@@ -573,51 +542,41 @@ export interface FileRoutesByTo {
   '/channels/$channelId/programming/add': typeof ChannelsChannelIdProgrammingAddRoute;
   '/channels/$channelId/programming/slot-editor': typeof ChannelsChannelIdProgrammingSlotEditorRoute;
   '/channels/$channelId/programming/time-slot-editor': typeof ChannelsChannelIdProgrammingTimeSlotEditorRoute;
-  '/library/custom-shows/$showId/edit': typeof LibraryCustomShowsShowIdEditRoute;
-  '/library/custom-shows/$showId/programming': typeof LibraryCustomShowsShowIdProgrammingRoute;
-  '/library/custom-shows/new/programming': typeof LibraryCustomShowsNewProgrammingRoute;
   '/library/fillers/$fillerId/edit': typeof LibraryFillersFillerIdEditRoute;
   '/library/fillers/$fillerId/programming': typeof LibraryFillersFillerIdProgrammingRoute;
   '/library/fillers/new/programming': typeof LibraryFillersNewProgrammingRoute;
+  '/library/playlists/$showId/edit': typeof LibraryPlaylistsShowIdEditRoute;
+  '/library/playlists/$showId/programming': typeof LibraryPlaylistsShowIdProgrammingRoute;
+  '/library/playlists/new/programming': typeof LibraryPlaylistsNewProgrammingRoute;
+  '/library/remote-sources/$sourceId/edit': typeof LibraryRemoteSourcesSourceIdEditRoute;
   '/media_sources/$mediaSourceId/libraries/$libraryId': typeof Media_sourcesMediaSourceIdLibrariesLibraryIdRoute;
   '/channels/$channelId/edit': typeof ChannelsChannelIdEditIndexRoute;
   '/channels/$channelId/programming': typeof ChannelsChannelIdProgrammingIndexRoute;
-  '/library/custom-shows/new': typeof LibraryCustomShowsNewIndexRoute;
   '/library/fillers/new': typeof LibraryFillersNewIndexRoute;
+  '/library/playlists/new': typeof LibraryPlaylistsNewIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
-  '/commercialbrainz': typeof CommercialbrainzRoute;
-  '/credits': typeof CreditsRoute;
-  '/emergency': typeof EmergencyRoute;
   '/guide': typeof GuideRoute;
-  '/login': typeof LoginRoute;
-  '/news': typeof NewsRoute;
-  '/quickpin': typeof QuickpinRoute;
   '/search': typeof SearchRoute;
   '/settings': typeof SettingsRouteWithChildren;
   '/system': typeof SystemRouteWithChildren;
-  '/weather': typeof WeatherRoute;
   '/welcome': typeof WelcomeRoute;
   '/channels_/$channelId': typeof ChannelsChannelIdRouteRouteWithChildren;
+  '/channels_/auto-create': typeof ChannelsAutoCreateRoute;
   '/channels_/new': typeof ChannelsNewRoute;
-  '/channels_/presets': typeof ChannelsPresetsRoute;
   '/channels_/test': typeof ChannelsTestRoute;
   '/library/custom-shows': typeof LibraryCustomShowsRoute;
   '/library/fillers': typeof LibraryFillersRoute;
-  '/settings/ai': typeof SettingsAiRoute;
-  '/settings/apppassword': typeof SettingsApppasswordRoute;
-  '/settings/commercial-detect': typeof SettingsCommercialDetectRoute;
-  '/settings/commercialbrainz': typeof SettingsCommercialbrainzRoute;
-  '/settings/emergency': typeof SettingsEmergencyRoute;
+  '/library/playlists': typeof LibraryPlaylistsRoute;
+  '/library/remote-sources': typeof LibraryRemoteSourcesRoute;
+  '/profiles/stream-selection': typeof ProfilesStreamSelectionRoute;
+  '/profiles/transcode': typeof ProfilesTranscodeRoute;
   '/settings/features': typeof SettingsFeaturesRoute;
   '/settings/ffmpeg': typeof SettingsFfmpegRoute;
   '/settings/general': typeof SettingsGeneralRoute;
   '/settings/hdhr': typeof SettingsHdhrRoute;
-  '/settings/music-packs': typeof SettingsMusicPacksRoute;
-  '/settings/offair': typeof SettingsOffairRoute;
-  '/settings/quickpin': typeof SettingsQuickpinRoute;
   '/settings/scanner': typeof SettingsScannerRoute;
   '/settings/sources': typeof SettingsSourcesRoute;
   '/settings/xmltv': typeof SettingsXmltvRoute;
@@ -629,13 +588,19 @@ export interface FileRoutesById {
   '/library/': typeof LibraryIndexRoute;
   '/media_sources_/': typeof Media_sourcesIndexRoute;
   '/system/': typeof SystemIndexRoute;
-  '/library/custom-shows_/$showId': typeof LibraryCustomShowsShowIdRouteRouteWithChildren;
-  '/library/custom-shows_/new': typeof LibraryCustomShowsNewRouteRouteWithChildren;
   '/library/fillers_/$fillerId': typeof LibraryFillersFillerIdRouteRouteWithChildren;
   '/library/fillers_/new': typeof LibraryFillersNewRouteRouteWithChildren;
+  '/library/playlists_/$showId': typeof LibraryPlaylistsShowIdRouteRouteWithChildren;
+  '/library/playlists_/new': typeof LibraryPlaylistsNewRouteRouteWithChildren;
   '/channels_/$channelId/watch': typeof ChannelsChannelIdWatchRoute;
+  '/library/custom-shows_/$': typeof LibraryCustomShowsSplatRoute;
+  '/library/remote-sources_/new': typeof LibraryRemoteSourcesNewRoute;
   '/library/smart_collections/$id': typeof LibrarySmart_collectionsIdRoute;
   '/media_/$programType/$programId': typeof MediaProgramTypeProgramIdRoute;
+  '/profiles/stream-selection_/$profileId': typeof ProfilesStreamSelectionProfileIdRoute;
+  '/profiles/stream-selection_/new': typeof ProfilesStreamSelectionNewRoute;
+  '/profiles/transcode_/$configId': typeof ProfilesTranscodeConfigIdRoute;
+  '/profiles/transcode_/new': typeof ProfilesTranscodeNewRoute;
   '/settings/ffmpeg_/$configId': typeof SettingsFfmpegConfigIdRoute;
   '/settings/ffmpeg_/new': typeof SettingsFfmpegNewRoute;
   '/channels_/$channelId/': typeof ChannelsChannelIdIndexRoute;
@@ -645,52 +610,42 @@ export interface FileRoutesById {
   '/channels_/$channelId/programming/add': typeof ChannelsChannelIdProgrammingAddRoute;
   '/channels_/$channelId/programming/slot-editor': typeof ChannelsChannelIdProgrammingSlotEditorRoute;
   '/channels_/$channelId/programming/time-slot-editor': typeof ChannelsChannelIdProgrammingTimeSlotEditorRoute;
-  '/library/custom-shows_/$showId/edit': typeof LibraryCustomShowsShowIdEditRoute;
-  '/library/custom-shows_/$showId/programming': typeof LibraryCustomShowsShowIdProgrammingRoute;
-  '/library/custom-shows_/new/programming': typeof LibraryCustomShowsNewProgrammingRoute;
   '/library/fillers_/$fillerId/edit': typeof LibraryFillersFillerIdEditRoute;
   '/library/fillers_/$fillerId/programming': typeof LibraryFillersFillerIdProgrammingRoute;
   '/library/fillers_/new/programming': typeof LibraryFillersNewProgrammingRoute;
+  '/library/playlists_/$showId/edit': typeof LibraryPlaylistsShowIdEditRoute;
+  '/library/playlists_/$showId/programming': typeof LibraryPlaylistsShowIdProgrammingRoute;
+  '/library/playlists_/new/programming': typeof LibraryPlaylistsNewProgrammingRoute;
+  '/library/remote-sources_/$sourceId/edit': typeof LibraryRemoteSourcesSourceIdEditRoute;
   '/media_sources_/$mediaSourceId/libraries_/$libraryId': typeof Media_sourcesMediaSourceIdLibrariesLibraryIdRoute;
   '/channels_/$channelId/edit/': typeof ChannelsChannelIdEditIndexRoute;
   '/channels_/$channelId/programming/': typeof ChannelsChannelIdProgrammingIndexRoute;
-  '/library/custom-shows_/new/': typeof LibraryCustomShowsNewIndexRoute;
   '/library/fillers_/new/': typeof LibraryFillersNewIndexRoute;
+  '/library/playlists_/new/': typeof LibraryPlaylistsNewIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | '/'
-    | '/commercialbrainz'
-    | '/credits'
-    | '/emergency'
     | '/guide'
-    | '/login'
-    | '/news'
-    | '/quickpin'
     | '/search'
     | '/settings'
     | '/system'
-    | '/weather'
     | '/welcome'
     | '/channels/$channelId'
+    | '/channels/auto-create'
     | '/channels/new'
-    | '/channels/presets'
     | '/channels/test'
     | '/library/custom-shows'
     | '/library/fillers'
-    | '/settings/ai'
-    | '/settings/apppassword'
-    | '/settings/commercial-detect'
-    | '/settings/commercialbrainz'
-    | '/settings/emergency'
+    | '/library/playlists'
+    | '/library/remote-sources'
+    | '/profiles/stream-selection'
+    | '/profiles/transcode'
     | '/settings/features'
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
-    | '/settings/music-packs'
-    | '/settings/offair'
-    | '/settings/quickpin'
     | '/settings/scanner'
     | '/settings/sources'
     | '/settings/xmltv'
@@ -702,13 +657,19 @@ export interface FileRouteTypes {
     | '/library'
     | '/media_sources'
     | '/system/'
-    | '/library/custom-shows/$showId'
-    | '/library/custom-shows/new'
     | '/library/fillers/$fillerId'
     | '/library/fillers/new'
+    | '/library/playlists/$showId'
+    | '/library/playlists/new'
     | '/channels/$channelId/watch'
+    | '/library/custom-shows/$'
+    | '/library/remote-sources/new'
     | '/library/smart_collections/$id'
     | '/media/$programType/$programId'
+    | '/profiles/stream-selection/$profileId'
+    | '/profiles/stream-selection/new'
+    | '/profiles/transcode/$configId'
+    | '/profiles/transcode/new'
     | '/settings/ffmpeg/$configId'
     | '/settings/ffmpeg/new'
     | '/channels/$channelId/'
@@ -718,48 +679,38 @@ export interface FileRouteTypes {
     | '/channels/$channelId/programming/add'
     | '/channels/$channelId/programming/slot-editor'
     | '/channels/$channelId/programming/time-slot-editor'
-    | '/library/custom-shows/$showId/edit'
-    | '/library/custom-shows/$showId/programming'
-    | '/library/custom-shows/new/programming'
     | '/library/fillers/$fillerId/edit'
     | '/library/fillers/$fillerId/programming'
     | '/library/fillers/new/programming'
+    | '/library/playlists/$showId/edit'
+    | '/library/playlists/$showId/programming'
+    | '/library/playlists/new/programming'
+    | '/library/remote-sources/$sourceId/edit'
     | '/media_sources/$mediaSourceId/libraries/$libraryId'
     | '/channels/$channelId/edit'
     | '/channels/$channelId/programming'
-    | '/library/custom-shows/new/'
-    | '/library/fillers/new/';
+    | '/library/fillers/new/'
+    | '/library/playlists/new/';
   fileRoutesByTo: FileRoutesByTo;
   to:
     | '/'
-    | '/commercialbrainz'
-    | '/credits'
-    | '/emergency'
     | '/guide'
-    | '/login'
-    | '/news'
-    | '/quickpin'
     | '/search'
     | '/settings'
-    | '/weather'
     | '/welcome'
+    | '/channels/auto-create'
     | '/channels/new'
-    | '/channels/presets'
     | '/channels/test'
     | '/library/custom-shows'
     | '/library/fillers'
-    | '/settings/ai'
-    | '/settings/apppassword'
-    | '/settings/commercial-detect'
-    | '/settings/commercialbrainz'
-    | '/settings/emergency'
+    | '/library/playlists'
+    | '/library/remote-sources'
+    | '/profiles/stream-selection'
+    | '/profiles/transcode'
     | '/settings/features'
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
-    | '/settings/music-packs'
-    | '/settings/offair'
-    | '/settings/quickpin'
     | '/settings/scanner'
     | '/settings/sources'
     | '/settings/xmltv'
@@ -771,11 +722,17 @@ export interface FileRouteTypes {
     | '/library'
     | '/media_sources'
     | '/system'
-    | '/library/custom-shows/$showId'
     | '/library/fillers/$fillerId'
+    | '/library/playlists/$showId'
     | '/channels/$channelId/watch'
+    | '/library/custom-shows/$'
+    | '/library/remote-sources/new'
     | '/library/smart_collections/$id'
     | '/media/$programType/$programId'
+    | '/profiles/stream-selection/$profileId'
+    | '/profiles/stream-selection/new'
+    | '/profiles/transcode/$configId'
+    | '/profiles/transcode/new'
     | '/settings/ffmpeg/$configId'
     | '/settings/ffmpeg/new'
     | '/channels/$channelId'
@@ -785,50 +742,40 @@ export interface FileRouteTypes {
     | '/channels/$channelId/programming/add'
     | '/channels/$channelId/programming/slot-editor'
     | '/channels/$channelId/programming/time-slot-editor'
-    | '/library/custom-shows/$showId/edit'
-    | '/library/custom-shows/$showId/programming'
-    | '/library/custom-shows/new/programming'
     | '/library/fillers/$fillerId/edit'
     | '/library/fillers/$fillerId/programming'
     | '/library/fillers/new/programming'
+    | '/library/playlists/$showId/edit'
+    | '/library/playlists/$showId/programming'
+    | '/library/playlists/new/programming'
+    | '/library/remote-sources/$sourceId/edit'
     | '/media_sources/$mediaSourceId/libraries/$libraryId'
     | '/channels/$channelId/edit'
     | '/channels/$channelId/programming'
-    | '/library/custom-shows/new'
-    | '/library/fillers/new';
+    | '/library/fillers/new'
+    | '/library/playlists/new';
   id:
     | '__root__'
     | '/'
-    | '/commercialbrainz'
-    | '/credits'
-    | '/emergency'
     | '/guide'
-    | '/login'
-    | '/news'
-    | '/quickpin'
     | '/search'
     | '/settings'
     | '/system'
-    | '/weather'
     | '/welcome'
     | '/channels_/$channelId'
+    | '/channels_/auto-create'
     | '/channels_/new'
-    | '/channels_/presets'
     | '/channels_/test'
     | '/library/custom-shows'
     | '/library/fillers'
-    | '/settings/ai'
-    | '/settings/apppassword'
-    | '/settings/commercial-detect'
-    | '/settings/commercialbrainz'
-    | '/settings/emergency'
+    | '/library/playlists'
+    | '/library/remote-sources'
+    | '/profiles/stream-selection'
+    | '/profiles/transcode'
     | '/settings/features'
     | '/settings/ffmpeg'
     | '/settings/general'
     | '/settings/hdhr'
-    | '/settings/music-packs'
-    | '/settings/offair'
-    | '/settings/quickpin'
     | '/settings/scanner'
     | '/settings/sources'
     | '/settings/xmltv'
@@ -840,13 +787,19 @@ export interface FileRouteTypes {
     | '/library/'
     | '/media_sources_/'
     | '/system/'
-    | '/library/custom-shows_/$showId'
-    | '/library/custom-shows_/new'
     | '/library/fillers_/$fillerId'
     | '/library/fillers_/new'
+    | '/library/playlists_/$showId'
+    | '/library/playlists_/new'
     | '/channels_/$channelId/watch'
+    | '/library/custom-shows_/$'
+    | '/library/remote-sources_/new'
     | '/library/smart_collections/$id'
     | '/media_/$programType/$programId'
+    | '/profiles/stream-selection_/$profileId'
+    | '/profiles/stream-selection_/new'
+    | '/profiles/transcode_/$configId'
+    | '/profiles/transcode_/new'
     | '/settings/ffmpeg_/$configId'
     | '/settings/ffmpeg_/new'
     | '/channels_/$channelId/'
@@ -856,51 +809,56 @@ export interface FileRouteTypes {
     | '/channels_/$channelId/programming/add'
     | '/channels_/$channelId/programming/slot-editor'
     | '/channels_/$channelId/programming/time-slot-editor'
-    | '/library/custom-shows_/$showId/edit'
-    | '/library/custom-shows_/$showId/programming'
-    | '/library/custom-shows_/new/programming'
     | '/library/fillers_/$fillerId/edit'
     | '/library/fillers_/$fillerId/programming'
     | '/library/fillers_/new/programming'
+    | '/library/playlists_/$showId/edit'
+    | '/library/playlists_/$showId/programming'
+    | '/library/playlists_/new/programming'
+    | '/library/remote-sources_/$sourceId/edit'
     | '/media_sources_/$mediaSourceId/libraries_/$libraryId'
     | '/channels_/$channelId/edit/'
     | '/channels_/$channelId/programming/'
-    | '/library/custom-shows_/new/'
-    | '/library/fillers_/new/';
+    | '/library/fillers_/new/'
+    | '/library/playlists_/new/';
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
-  CommercialbrainzRoute: typeof CommercialbrainzRoute;
-  CreditsRoute: typeof CreditsRoute;
-  EmergencyRoute: typeof EmergencyRoute;
   GuideRoute: typeof GuideRoute;
-  LoginRoute: typeof LoginRoute;
-  NewsRoute: typeof NewsRoute;
-  QuickpinRoute: typeof QuickpinRoute;
   SearchRoute: typeof SearchRoute;
   SettingsRoute: typeof SettingsRouteWithChildren;
   SystemRoute: typeof SystemRouteWithChildren;
-  WeatherRoute: typeof WeatherRoute;
   WelcomeRoute: typeof WelcomeRoute;
   ChannelsChannelIdRouteRoute: typeof ChannelsChannelIdRouteRouteWithChildren;
+  ChannelsAutoCreateRoute: typeof ChannelsAutoCreateRoute;
   ChannelsNewRoute: typeof ChannelsNewRoute;
-  ChannelsPresetsRoute: typeof ChannelsPresetsRoute;
   ChannelsTestRoute: typeof ChannelsTestRoute;
   LibraryCustomShowsRoute: typeof LibraryCustomShowsRoute;
   LibraryFillersRoute: typeof LibraryFillersRoute;
+  LibraryPlaylistsRoute: typeof LibraryPlaylistsRoute;
+  LibraryRemoteSourcesRoute: typeof LibraryRemoteSourcesRoute;
+  ProfilesStreamSelectionRoute: typeof ProfilesStreamSelectionRoute;
+  ProfilesTranscodeRoute: typeof ProfilesTranscodeRoute;
   ChannelsIndexRoute: typeof ChannelsIndexRoute;
   LibraryIndexRoute: typeof LibraryIndexRoute;
   Media_sourcesIndexRoute: typeof Media_sourcesIndexRoute;
-  LibraryCustomShowsShowIdRouteRoute: typeof LibraryCustomShowsShowIdRouteRouteWithChildren;
-  LibraryCustomShowsNewRouteRoute: typeof LibraryCustomShowsNewRouteRouteWithChildren;
   LibraryFillersFillerIdRouteRoute: typeof LibraryFillersFillerIdRouteRouteWithChildren;
   LibraryFillersNewRouteRoute: typeof LibraryFillersNewRouteRouteWithChildren;
+  LibraryPlaylistsShowIdRouteRoute: typeof LibraryPlaylistsShowIdRouteRouteWithChildren;
+  LibraryPlaylistsNewRouteRoute: typeof LibraryPlaylistsNewRouteRouteWithChildren;
+  LibraryCustomShowsSplatRoute: typeof LibraryCustomShowsSplatRoute;
+  LibraryRemoteSourcesNewRoute: typeof LibraryRemoteSourcesNewRoute;
   LibrarySmart_collectionsIdRoute: typeof LibrarySmart_collectionsIdRoute;
   MediaProgramTypeProgramIdRoute: typeof MediaProgramTypeProgramIdRoute;
+  ProfilesStreamSelectionProfileIdRoute: typeof ProfilesStreamSelectionProfileIdRoute;
+  ProfilesStreamSelectionNewRoute: typeof ProfilesStreamSelectionNewRoute;
+  ProfilesTranscodeConfigIdRoute: typeof ProfilesTranscodeConfigIdRoute;
+  ProfilesTranscodeNewRoute: typeof ProfilesTranscodeNewRoute;
   LibrarySmart_collectionsIndexRoute: typeof LibrarySmart_collectionsIndexRoute;
   LibraryTrashIndexRoute: typeof LibraryTrashIndexRoute;
   Media_sourcesMediaSourceIdIndexRoute: typeof Media_sourcesMediaSourceIdIndexRoute;
+  LibraryRemoteSourcesSourceIdEditRoute: typeof LibraryRemoteSourcesSourceIdEditRoute;
   Media_sourcesMediaSourceIdLibrariesLibraryIdRoute: typeof Media_sourcesMediaSourceIdLibrariesLibraryIdRoute;
 }
 
@@ -911,13 +869,6 @@ declare module '@tanstack/react-router' {
       path: '/welcome';
       fullPath: '/welcome';
       preLoaderRoute: typeof WelcomeRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/weather': {
-      id: '/weather';
-      path: '/weather';
-      fullPath: '/weather';
-      preLoaderRoute: typeof WeatherRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/system': {
@@ -941,53 +892,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SearchRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    '/quickpin': {
-      id: '/quickpin';
-      path: '/quickpin';
-      fullPath: '/quickpin';
-      preLoaderRoute: typeof QuickpinRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/news': {
-      id: '/news';
-      path: '/news';
-      fullPath: '/news';
-      preLoaderRoute: typeof NewsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/login': {
-      id: '/login';
-      path: '/login';
-      fullPath: '/login';
-      preLoaderRoute: typeof LoginRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
     '/guide': {
       id: '/guide';
       path: '/guide';
       fullPath: '/guide';
       preLoaderRoute: typeof GuideRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/emergency': {
-      id: '/emergency';
-      path: '/emergency';
-      fullPath: '/emergency';
-      preLoaderRoute: typeof EmergencyRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/credits': {
-      id: '/credits';
-      path: '/credits';
-      fullPath: '/credits';
-      preLoaderRoute: typeof CreditsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/commercialbrainz': {
-      id: '/commercialbrainz';
-      path: '/commercialbrainz';
-      fullPath: '/commercialbrainz';
-      preLoaderRoute: typeof CommercialbrainzRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/': {
@@ -1074,27 +983,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsScannerRouteImport;
       parentRoute: typeof SettingsRoute;
     };
-    '/settings/quickpin': {
-      id: '/settings/quickpin';
-      path: '/quickpin';
-      fullPath: '/settings/quickpin';
-      preLoaderRoute: typeof SettingsQuickpinRouteImport;
-      parentRoute: typeof SettingsRoute;
-    };
-    '/settings/offair': {
-      id: '/settings/offair';
-      path: '/offair';
-      fullPath: '/settings/offair';
-      preLoaderRoute: typeof SettingsOffairRouteImport;
-      parentRoute: typeof SettingsRoute;
-    };
-    '/settings/music-packs': {
-      id: '/settings/music-packs';
-      path: '/music-packs';
-      fullPath: '/settings/music-packs';
-      preLoaderRoute: typeof SettingsMusicPacksRouteImport;
-      parentRoute: typeof SettingsRoute;
-    };
     '/settings/hdhr': {
       id: '/settings/hdhr';
       path: '/hdhr';
@@ -1123,40 +1011,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsFeaturesRouteImport;
       parentRoute: typeof SettingsRoute;
     };
-    '/settings/emergency': {
-      id: '/settings/emergency';
-      path: '/emergency';
-      fullPath: '/settings/emergency';
-      preLoaderRoute: typeof SettingsEmergencyRouteImport;
-      parentRoute: typeof SettingsRoute;
+    '/profiles/transcode': {
+      id: '/profiles/transcode';
+      path: '/profiles/transcode';
+      fullPath: '/profiles/transcode';
+      preLoaderRoute: typeof ProfilesTranscodeRouteImport;
+      parentRoute: typeof rootRouteImport;
     };
-    '/settings/commercialbrainz': {
-      id: '/settings/commercialbrainz';
-      path: '/commercialbrainz';
-      fullPath: '/settings/commercialbrainz';
-      preLoaderRoute: typeof SettingsCommercialbrainzRouteImport;
-      parentRoute: typeof SettingsRoute;
+    '/profiles/stream-selection': {
+      id: '/profiles/stream-selection';
+      path: '/profiles/stream-selection';
+      fullPath: '/profiles/stream-selection';
+      preLoaderRoute: typeof ProfilesStreamSelectionRouteImport;
+      parentRoute: typeof rootRouteImport;
     };
-    '/settings/commercial-detect': {
-      id: '/settings/commercial-detect';
-      path: '/commercial-detect';
-      fullPath: '/settings/commercial-detect';
-      preLoaderRoute: typeof SettingsCommercialDetectRouteImport;
-      parentRoute: typeof SettingsRoute;
+    '/library/remote-sources': {
+      id: '/library/remote-sources';
+      path: '/library/remote-sources';
+      fullPath: '/library/remote-sources';
+      preLoaderRoute: typeof LibraryRemoteSourcesRouteImport;
+      parentRoute: typeof rootRouteImport;
     };
-    '/settings/apppassword': {
-      id: '/settings/apppassword';
-      path: '/apppassword';
-      fullPath: '/settings/apppassword';
-      preLoaderRoute: typeof SettingsApppasswordRouteImport;
-      parentRoute: typeof SettingsRoute;
-    };
-    '/settings/ai': {
-      id: '/settings/ai';
-      path: '/ai';
-      fullPath: '/settings/ai';
-      preLoaderRoute: typeof SettingsAiRouteImport;
-      parentRoute: typeof SettingsRoute;
+    '/library/playlists': {
+      id: '/library/playlists';
+      path: '/library/playlists';
+      fullPath: '/library/playlists';
+      preLoaderRoute: typeof LibraryPlaylistsRouteImport;
+      parentRoute: typeof rootRouteImport;
     };
     '/library/fillers': {
       id: '/library/fillers';
@@ -1179,18 +1060,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChannelsTestRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    '/channels_/presets': {
-      id: '/channels_/presets';
-      path: '/channels/presets';
-      fullPath: '/channels/presets';
-      preLoaderRoute: typeof ChannelsPresetsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
     '/channels_/new': {
       id: '/channels_/new';
       path: '/channels/new';
       fullPath: '/channels/new';
       preLoaderRoute: typeof ChannelsNewRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/channels_/auto-create': {
+      id: '/channels_/auto-create';
+      path: '/channels/auto-create';
+      fullPath: '/channels/auto-create';
+      preLoaderRoute: typeof ChannelsAutoCreateRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/channels_/$channelId': {
@@ -1242,6 +1123,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsFfmpegConfigIdRouteImport;
       parentRoute: typeof SettingsRoute;
     };
+    '/profiles/transcode_/new': {
+      id: '/profiles/transcode_/new';
+      path: '/profiles/transcode/new';
+      fullPath: '/profiles/transcode/new';
+      preLoaderRoute: typeof ProfilesTranscodeNewRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/profiles/transcode_/$configId': {
+      id: '/profiles/transcode_/$configId';
+      path: '/profiles/transcode/$configId';
+      fullPath: '/profiles/transcode/$configId';
+      preLoaderRoute: typeof ProfilesTranscodeConfigIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/profiles/stream-selection_/new': {
+      id: '/profiles/stream-selection_/new';
+      path: '/profiles/stream-selection/new';
+      fullPath: '/profiles/stream-selection/new';
+      preLoaderRoute: typeof ProfilesStreamSelectionNewRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/profiles/stream-selection_/$profileId': {
+      id: '/profiles/stream-selection_/$profileId';
+      path: '/profiles/stream-selection/$profileId';
+      fullPath: '/profiles/stream-selection/$profileId';
+      preLoaderRoute: typeof ProfilesStreamSelectionProfileIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/media_/$programType/$programId': {
       id: '/media_/$programType/$programId';
       path: '/media/$programType/$programId';
@@ -1256,12 +1165,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibrarySmart_collectionsIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/library/remote-sources_/new': {
+      id: '/library/remote-sources_/new';
+      path: '/library/remote-sources/new';
+      fullPath: '/library/remote-sources/new';
+      preLoaderRoute: typeof LibraryRemoteSourcesNewRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/custom-shows_/$': {
+      id: '/library/custom-shows_/$';
+      path: '/library/custom-shows/$';
+      fullPath: '/library/custom-shows/$';
+      preLoaderRoute: typeof LibraryCustomShowsSplatRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/channels_/$channelId/watch': {
       id: '/channels_/$channelId/watch';
       path: '/watch';
       fullPath: '/channels/$channelId/watch';
       preLoaderRoute: typeof ChannelsChannelIdWatchRouteImport;
       parentRoute: typeof ChannelsChannelIdRouteRoute;
+    };
+    '/library/playlists_/new': {
+      id: '/library/playlists_/new';
+      path: '/library/playlists/new';
+      fullPath: '/library/playlists/new';
+      preLoaderRoute: typeof LibraryPlaylistsNewRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/playlists_/$showId': {
+      id: '/library/playlists_/$showId';
+      path: '/library/playlists/$showId';
+      fullPath: '/library/playlists/$showId';
+      preLoaderRoute: typeof LibraryPlaylistsShowIdRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
     };
     '/library/fillers_/new': {
       id: '/library/fillers_/new';
@@ -1277,19 +1214,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryFillersFillerIdRouteRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    '/library/custom-shows_/new': {
-      id: '/library/custom-shows_/new';
-      path: '/library/custom-shows/new';
-      fullPath: '/library/custom-shows/new';
-      preLoaderRoute: typeof LibraryCustomShowsNewRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    '/library/custom-shows_/$showId': {
-      id: '/library/custom-shows_/$showId';
-      path: '/library/custom-shows/$showId';
-      fullPath: '/library/custom-shows/$showId';
-      preLoaderRoute: typeof LibraryCustomShowsShowIdRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
+    '/library/playlists_/new/': {
+      id: '/library/playlists_/new/';
+      path: '/';
+      fullPath: '/library/playlists/new/';
+      preLoaderRoute: typeof LibraryPlaylistsNewIndexRouteImport;
+      parentRoute: typeof LibraryPlaylistsNewRouteRoute;
     };
     '/library/fillers_/new/': {
       id: '/library/fillers_/new/';
@@ -1297,13 +1227,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/library/fillers/new/';
       preLoaderRoute: typeof LibraryFillersNewIndexRouteImport;
       parentRoute: typeof LibraryFillersNewRouteRoute;
-    };
-    '/library/custom-shows_/new/': {
-      id: '/library/custom-shows_/new/';
-      path: '/';
-      fullPath: '/library/custom-shows/new/';
-      preLoaderRoute: typeof LibraryCustomShowsNewIndexRouteImport;
-      parentRoute: typeof LibraryCustomShowsNewRouteRoute;
     };
     '/channels_/$channelId/programming/': {
       id: '/channels_/$channelId/programming/';
@@ -1326,6 +1249,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Media_sourcesMediaSourceIdLibrariesLibraryIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/library/remote-sources_/$sourceId/edit': {
+      id: '/library/remote-sources_/$sourceId/edit';
+      path: '/library/remote-sources/$sourceId/edit';
+      fullPath: '/library/remote-sources/$sourceId/edit';
+      preLoaderRoute: typeof LibraryRemoteSourcesSourceIdEditRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/library/playlists_/new/programming': {
+      id: '/library/playlists_/new/programming';
+      path: '/programming';
+      fullPath: '/library/playlists/new/programming';
+      preLoaderRoute: typeof LibraryPlaylistsNewProgrammingRouteImport;
+      parentRoute: typeof LibraryPlaylistsNewRouteRoute;
+    };
+    '/library/playlists_/$showId/programming': {
+      id: '/library/playlists_/$showId/programming';
+      path: '/programming';
+      fullPath: '/library/playlists/$showId/programming';
+      preLoaderRoute: typeof LibraryPlaylistsShowIdProgrammingRouteImport;
+      parentRoute: typeof LibraryPlaylistsShowIdRouteRoute;
+    };
+    '/library/playlists_/$showId/edit': {
+      id: '/library/playlists_/$showId/edit';
+      path: '/edit';
+      fullPath: '/library/playlists/$showId/edit';
+      preLoaderRoute: typeof LibraryPlaylistsShowIdEditRouteImport;
+      parentRoute: typeof LibraryPlaylistsShowIdRouteRoute;
+    };
     '/library/fillers_/new/programming': {
       id: '/library/fillers_/new/programming';
       path: '/programming';
@@ -1346,27 +1297,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/library/fillers/$fillerId/edit';
       preLoaderRoute: typeof LibraryFillersFillerIdEditRouteImport;
       parentRoute: typeof LibraryFillersFillerIdRouteRoute;
-    };
-    '/library/custom-shows_/new/programming': {
-      id: '/library/custom-shows_/new/programming';
-      path: '/programming';
-      fullPath: '/library/custom-shows/new/programming';
-      preLoaderRoute: typeof LibraryCustomShowsNewProgrammingRouteImport;
-      parentRoute: typeof LibraryCustomShowsNewRouteRoute;
-    };
-    '/library/custom-shows_/$showId/programming': {
-      id: '/library/custom-shows_/$showId/programming';
-      path: '/programming';
-      fullPath: '/library/custom-shows/$showId/programming';
-      preLoaderRoute: typeof LibraryCustomShowsShowIdProgrammingRouteImport;
-      parentRoute: typeof LibraryCustomShowsShowIdRouteRoute;
-    };
-    '/library/custom-shows_/$showId/edit': {
-      id: '/library/custom-shows_/$showId/edit';
-      path: '/edit';
-      fullPath: '/library/custom-shows/$showId/edit';
-      preLoaderRoute: typeof LibraryCustomShowsShowIdEditRouteImport;
-      parentRoute: typeof LibraryCustomShowsShowIdRouteRoute;
     };
     '/channels_/$channelId/programming/time-slot-editor': {
       id: '/channels_/$channelId/programming/time-slot-editor';
@@ -1393,18 +1323,10 @@ declare module '@tanstack/react-router' {
 }
 
 interface SettingsRouteChildren {
-  SettingsAiRoute: typeof SettingsAiRoute;
-  SettingsApppasswordRoute: typeof SettingsApppasswordRoute;
-  SettingsCommercialDetectRoute: typeof SettingsCommercialDetectRoute;
-  SettingsCommercialbrainzRoute: typeof SettingsCommercialbrainzRoute;
-  SettingsEmergencyRoute: typeof SettingsEmergencyRoute;
   SettingsFeaturesRoute: typeof SettingsFeaturesRoute;
   SettingsFfmpegRoute: typeof SettingsFfmpegRoute;
   SettingsGeneralRoute: typeof SettingsGeneralRoute;
   SettingsHdhrRoute: typeof SettingsHdhrRoute;
-  SettingsMusicPacksRoute: typeof SettingsMusicPacksRoute;
-  SettingsOffairRoute: typeof SettingsOffairRoute;
-  SettingsQuickpinRoute: typeof SettingsQuickpinRoute;
   SettingsScannerRoute: typeof SettingsScannerRoute;
   SettingsSourcesRoute: typeof SettingsSourcesRoute;
   SettingsXmltvRoute: typeof SettingsXmltvRoute;
@@ -1413,18 +1335,10 @@ interface SettingsRouteChildren {
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
-  SettingsAiRoute: SettingsAiRoute,
-  SettingsApppasswordRoute: SettingsApppasswordRoute,
-  SettingsCommercialDetectRoute: SettingsCommercialDetectRoute,
-  SettingsCommercialbrainzRoute: SettingsCommercialbrainzRoute,
-  SettingsEmergencyRoute: SettingsEmergencyRoute,
   SettingsFeaturesRoute: SettingsFeaturesRoute,
   SettingsFfmpegRoute: SettingsFfmpegRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsHdhrRoute: SettingsHdhrRoute,
-  SettingsMusicPacksRoute: SettingsMusicPacksRoute,
-  SettingsOffairRoute: SettingsOffairRoute,
-  SettingsQuickpinRoute: SettingsQuickpinRoute,
   SettingsScannerRoute: SettingsScannerRoute,
   SettingsSourcesRoute: SettingsSourcesRoute,
   SettingsXmltvRoute: SettingsXmltvRoute,
@@ -1484,40 +1398,6 @@ const ChannelsChannelIdRouteRouteWithChildren =
     ChannelsChannelIdRouteRouteChildren,
   );
 
-interface LibraryCustomShowsShowIdRouteRouteChildren {
-  LibraryCustomShowsShowIdEditRoute: typeof LibraryCustomShowsShowIdEditRoute;
-  LibraryCustomShowsShowIdProgrammingRoute: typeof LibraryCustomShowsShowIdProgrammingRoute;
-}
-
-const LibraryCustomShowsShowIdRouteRouteChildren: LibraryCustomShowsShowIdRouteRouteChildren =
-  {
-    LibraryCustomShowsShowIdEditRoute: LibraryCustomShowsShowIdEditRoute,
-    LibraryCustomShowsShowIdProgrammingRoute:
-      LibraryCustomShowsShowIdProgrammingRoute,
-  };
-
-const LibraryCustomShowsShowIdRouteRouteWithChildren =
-  LibraryCustomShowsShowIdRouteRoute._addFileChildren(
-    LibraryCustomShowsShowIdRouteRouteChildren,
-  );
-
-interface LibraryCustomShowsNewRouteRouteChildren {
-  LibraryCustomShowsNewProgrammingRoute: typeof LibraryCustomShowsNewProgrammingRoute;
-  LibraryCustomShowsNewIndexRoute: typeof LibraryCustomShowsNewIndexRoute;
-}
-
-const LibraryCustomShowsNewRouteRouteChildren: LibraryCustomShowsNewRouteRouteChildren =
-  {
-    LibraryCustomShowsNewProgrammingRoute:
-      LibraryCustomShowsNewProgrammingRoute,
-    LibraryCustomShowsNewIndexRoute: LibraryCustomShowsNewIndexRoute,
-  };
-
-const LibraryCustomShowsNewRouteRouteWithChildren =
-  LibraryCustomShowsNewRouteRoute._addFileChildren(
-    LibraryCustomShowsNewRouteRouteChildren,
-  );
-
 interface LibraryFillersFillerIdRouteRouteChildren {
   LibraryFillersFillerIdEditRoute: typeof LibraryFillersFillerIdEditRoute;
   LibraryFillersFillerIdProgrammingRoute: typeof LibraryFillersFillerIdProgrammingRoute;
@@ -1551,40 +1431,77 @@ const LibraryFillersNewRouteRouteWithChildren =
     LibraryFillersNewRouteRouteChildren,
   );
 
+interface LibraryPlaylistsShowIdRouteRouteChildren {
+  LibraryPlaylistsShowIdEditRoute: typeof LibraryPlaylistsShowIdEditRoute;
+  LibraryPlaylistsShowIdProgrammingRoute: typeof LibraryPlaylistsShowIdProgrammingRoute;
+}
+
+const LibraryPlaylistsShowIdRouteRouteChildren: LibraryPlaylistsShowIdRouteRouteChildren =
+  {
+    LibraryPlaylistsShowIdEditRoute: LibraryPlaylistsShowIdEditRoute,
+    LibraryPlaylistsShowIdProgrammingRoute:
+      LibraryPlaylistsShowIdProgrammingRoute,
+  };
+
+const LibraryPlaylistsShowIdRouteRouteWithChildren =
+  LibraryPlaylistsShowIdRouteRoute._addFileChildren(
+    LibraryPlaylistsShowIdRouteRouteChildren,
+  );
+
+interface LibraryPlaylistsNewRouteRouteChildren {
+  LibraryPlaylistsNewProgrammingRoute: typeof LibraryPlaylistsNewProgrammingRoute;
+  LibraryPlaylistsNewIndexRoute: typeof LibraryPlaylistsNewIndexRoute;
+}
+
+const LibraryPlaylistsNewRouteRouteChildren: LibraryPlaylistsNewRouteRouteChildren =
+  {
+    LibraryPlaylistsNewProgrammingRoute: LibraryPlaylistsNewProgrammingRoute,
+    LibraryPlaylistsNewIndexRoute: LibraryPlaylistsNewIndexRoute,
+  };
+
+const LibraryPlaylistsNewRouteRouteWithChildren =
+  LibraryPlaylistsNewRouteRoute._addFileChildren(
+    LibraryPlaylistsNewRouteRouteChildren,
+  );
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  CommercialbrainzRoute: CommercialbrainzRoute,
-  CreditsRoute: CreditsRoute,
-  EmergencyRoute: EmergencyRoute,
   GuideRoute: GuideRoute,
-  LoginRoute: LoginRoute,
-  NewsRoute: NewsRoute,
-  QuickpinRoute: QuickpinRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SystemRoute: SystemRouteWithChildren,
-  WeatherRoute: WeatherRoute,
   WelcomeRoute: WelcomeRoute,
   ChannelsChannelIdRouteRoute: ChannelsChannelIdRouteRouteWithChildren,
+  ChannelsAutoCreateRoute: ChannelsAutoCreateRoute,
   ChannelsNewRoute: ChannelsNewRoute,
-  ChannelsPresetsRoute: ChannelsPresetsRoute,
   ChannelsTestRoute: ChannelsTestRoute,
   LibraryCustomShowsRoute: LibraryCustomShowsRoute,
   LibraryFillersRoute: LibraryFillersRoute,
+  LibraryPlaylistsRoute: LibraryPlaylistsRoute,
+  LibraryRemoteSourcesRoute: LibraryRemoteSourcesRoute,
+  ProfilesStreamSelectionRoute: ProfilesStreamSelectionRoute,
+  ProfilesTranscodeRoute: ProfilesTranscodeRoute,
   ChannelsIndexRoute: ChannelsIndexRoute,
   LibraryIndexRoute: LibraryIndexRoute,
   Media_sourcesIndexRoute: Media_sourcesIndexRoute,
-  LibraryCustomShowsShowIdRouteRoute:
-    LibraryCustomShowsShowIdRouteRouteWithChildren,
-  LibraryCustomShowsNewRouteRoute: LibraryCustomShowsNewRouteRouteWithChildren,
   LibraryFillersFillerIdRouteRoute:
     LibraryFillersFillerIdRouteRouteWithChildren,
   LibraryFillersNewRouteRoute: LibraryFillersNewRouteRouteWithChildren,
+  LibraryPlaylistsShowIdRouteRoute:
+    LibraryPlaylistsShowIdRouteRouteWithChildren,
+  LibraryPlaylistsNewRouteRoute: LibraryPlaylistsNewRouteRouteWithChildren,
+  LibraryCustomShowsSplatRoute: LibraryCustomShowsSplatRoute,
+  LibraryRemoteSourcesNewRoute: LibraryRemoteSourcesNewRoute,
   LibrarySmart_collectionsIdRoute: LibrarySmart_collectionsIdRoute,
   MediaProgramTypeProgramIdRoute: MediaProgramTypeProgramIdRoute,
+  ProfilesStreamSelectionProfileIdRoute: ProfilesStreamSelectionProfileIdRoute,
+  ProfilesStreamSelectionNewRoute: ProfilesStreamSelectionNewRoute,
+  ProfilesTranscodeConfigIdRoute: ProfilesTranscodeConfigIdRoute,
+  ProfilesTranscodeNewRoute: ProfilesTranscodeNewRoute,
   LibrarySmart_collectionsIndexRoute: LibrarySmart_collectionsIndexRoute,
   LibraryTrashIndexRoute: LibraryTrashIndexRoute,
   Media_sourcesMediaSourceIdIndexRoute: Media_sourcesMediaSourceIdIndexRoute,
+  LibraryRemoteSourcesSourceIdEditRoute: LibraryRemoteSourcesSourceIdEditRoute,
   Media_sourcesMediaSourceIdLibrariesLibraryIdRoute:
     Media_sourcesMediaSourceIdLibrariesLibraryIdRoute,
 };

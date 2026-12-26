@@ -275,8 +275,12 @@ export const PlexMediaVideoStreamSchema = BasePlexMediaStreamSchema.extend({
   colorTrc: z.string().optional(),
   frameRate: z.number().optional(),
   hasScalingMatrix: z.boolean().optional(),
-  height: z.number(),
-  width: z.number(),
+
+  // Plex omits dimensions on empty program streams, common in broadcast
+  // MPEG-TS recordings. Stream selection skips these.
+  height: z.number().optional(),
+  width: z.number().optional(),
+
   level: z.number().optional(),
   profile: z.string().optional(),
   scanType: z.string().optional(),
@@ -427,6 +431,7 @@ export const PlexMovieSchema = BasePlexMediaSchema.extend({
   Media: z.array(PlexMediaDescriptionSchema).optional(),
   Genre: z.array(PlexJoinItemSchema).optional(),
   Country: z.array(PlexJoinItemSchema).optional(),
+  Collection: z.array(PlexJoinItemSchema).optional(),
   Director: z.array(PlexJoinItemSchema).optional(),
   Writer: z.array(PlexJoinItemSchema).optional(),
   Role: z.array(PlexActorSchema).optional(),
@@ -1095,7 +1100,9 @@ export function MakePlexMediaContainerResponseSchema<T extends z.ZodTypeAny>(
 
 export const PlexLibrariesResponseSchema = z.object({
   MediaContainer: BaseMediaContainerSchema.extend({
-    Directory: z.array(PlexLibrarySectionSchema),
+    // Plex drops empty arrays from JSON, so a token that can see no libraries
+    // gets a response with no Directory key.
+    Directory: z.array(PlexLibrarySectionSchema).default([]),
   }),
 });
 

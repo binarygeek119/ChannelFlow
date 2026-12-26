@@ -17,7 +17,6 @@ import type {
   TerminalProgram,
 } from '@tunarr/types';
 import { orderBy } from 'lodash-es';
-import { match } from 'ts-pattern';
 import type { ProgramGroupingChildCounts } from '../db/interfaces/IProgramDB.ts';
 import type { CreditType } from '../db/schema/Credit.ts';
 import type {
@@ -66,18 +65,6 @@ export class ApiProgramConverters {
       throw new Error('No external Id found');
     }
 
-    if (!program.mediaSourceId && !mediaSource) {
-      this.logger.warn(
-        'Attempted to convert program without mediaSourceId without passing media source.',
-      );
-      return null;
-    } else if (!program.libraryId && !mediaLibrary) {
-      this.logger.warn(
-        'Attempted to convert program without libraryId without passing media library.',
-      );
-      return null;
-    }
-
     const parsed = parseAirDate(program.originalAirDate);
     const releaseDate = parsed ? +parsed : null;
     const year =
@@ -95,6 +82,57 @@ export class ApiProgramConverters {
       })) ?? [];
 
     const uuid = program.uuid;
+
+    if (
+      program.sourceType === 'remote_stream' ||
+      program.type === 'remote_stream'
+    ) {
+      return {
+        mediaSourceId: program.mediaSourceId ?? '',
+        libraryId: program.libraryId ?? '',
+        releaseDate,
+        releaseDateString: program.originalAirDate,
+        externalId: externalId ?? program.externalKey,
+        sourceType: 'remote_stream',
+        sortTitle: titleToSortTitle(program.title),
+        artwork:
+          program.artwork?.map(
+            (art) =>
+              ({
+                id: art.uuid,
+                type: art.artworkType,
+                path: URL.canParse(art.sourcePath) ? art.sourcePath : null,
+              }) satisfies MediaArtwork,
+          ) ?? [],
+        genres: program.genres
+          ?.map((g) => g.genre)
+          .map((genre) => ({
+            name: genre.name,
+          })),
+        state: program.state,
+        uuid,
+        identifiers,
+        year: year && year > 0 ? year : null,
+        title: program.title,
+        duration: program.duration,
+        canonicalId: program.canonicalId ?? program.uuid,
+        tags: program.tags?.map((tag) => tag.tag.tag) ?? searchDoc?.tags ?? [],
+        originalTitle: null,
+        type: 'remote_stream',
+      };
+    }
+
+    if (!program.mediaSourceId && !mediaSource) {
+      this.logger.warn(
+        'Attempted to convert program without mediaSourceId without passing media source.',
+      );
+      return null;
+    } else if (!program.libraryId && !mediaLibrary) {
+      this.logger.warn(
+        'Attempted to convert program without libraryId without passing media library.',
+      );
+      return null;
+    }
 
     const base = {
       mediaSourceId: program.mediaSourceId ?? mediaSource!.uuid,
@@ -168,80 +206,66 @@ export class ApiProgramConverters {
           )
         : null;
 
-    return match(program)
-      .with(
-        { type: 'episode' },
-        (ep) =>
-          ({
-            ...base,
-            type: 'episode',
-            summary: ep.summary,
-            originalTitle: null,
-            episodeNumber: ep.episode ?? 0,
-            season:
-              convertedParent?.type === 'season' ? convertedParent : undefined,
-            show:
-              convertedGrandparent?.type === 'show'
-                ? convertedGrandparent
-                : undefined,
-            seasonId: ep.seasonUuid,
-            showId: ep.tvShowUuid,
-          }) satisfies Episode,
-      )
-      .with(
-        { type: 'movie' },
-        (movie) =>
-          ({
-            ...base,
-            type: 'movie',
-            originalTitle: null,
-            plot: movie.plot,
-            rating: movie.rating,
-            summary: movie.summary,
-            tagline: movie.tagline,
-          }) satisfies Movie,
-      )
-      .with(
-        { type: 'track' },
-        () =>
-          ({
-            ...base,
-            type: 'track',
-            originalTitle: null,
-            trackNumber: program.episode ?? 0,
-            album:
-              convertedParent?.type === 'album' ? convertedParent : undefined,
-            artist:
-              convertedGrandparent?.type === 'artist'
-                ? convertedGrandparent
-                : undefined,
-            albumId: program.albumUuid,
-            artistId: program.artistUuid,
-          }) satisfies MusicTrack,
-      )
-      .with(
-        {
+    switch (program.type) {
+      case 'episode':
+        return {
+          ...base,
+          type: 'episode',
+          summary: program.summary,
+          originalTitle: null,
+          episodeNumber: program.episode ?? 0,
+          season:
+            convertedParent?.type === 'season' ? convertedParent : undefined,
+          show:
+            convertedGrandparent?.type === 'show'
+              ? convertedGrandparent
+              : undefined,
+          seasonId: program.seasonUuid,
+          showId: program.tvShowUuid,
+        } satisfies Episode;
+      case 'movie':
+        return {
+          ...base,
+          type: 'movie',
+          originalTitle: null,
+          plot: program.plot,
+          rating: program.rating,
+          audienceRating: program.audienceRating,
+          criticRating: program.criticRating,
+          summary: program.summary,
+          tagline: program.tagline,
+        } satisfies Movie;
+      case 'track':
+        return {
+          ...base,
+          type: 'track',
+          originalTitle: null,
+          trackNumber: program.episode ?? 0,
+          album:
+            convertedParent?.type === 'album' ? convertedParent : undefined,
+          artist:
+            convertedGrandparent?.type === 'artist'
+              ? convertedGrandparent
+              : undefined,
+          albumId: program.albumUuid,
+          artistId: program.artistUuid,
+        } satisfies MusicTrack;
+      case 'other_video':
+        return {
+          ...base,
           type: 'other_video',
-        },
-        () =>
-          ({
-            ...base,
-            type: 'other_video',
-            originalTitle: null,
-          }) satisfies OtherVideo,
-      )
-      .with(
-        {
+          originalTitle: null,
+          summary: program.summary,
+          plot: program.plot,
+          tagline: program.tagline,
+        } satisfies OtherVideo;
+      case 'music_video':
+        return {
+          ...base,
           type: 'music_video',
-        },
-        () =>
-          ({
-            ...base,
-            type: 'music_video',
-            originalTitle: null,
-          }) satisfies MusicVideo,
-      )
-      .exhaustive();
+          originalTitle: null,
+        } satisfies MusicVideo;
+    }
   }
 
   static convertProgramGrouping(
@@ -325,54 +349,39 @@ export class ApiProgramConverters {
       actors: convertCreditWithArtwork(grouping.credits ?? [], 'cast'),
     } satisfies Partial<ProgramGrouping>;
 
-    const result = match(grouping)
-      .returnType<ProgramGrouping>()
-      .with(
-        { type: 'season' },
-        () =>
-          ({
-            ...base,
-            type: 'season',
-            studios,
-            childCount,
-            grandchildCount,
-          }) satisfies Season,
-      )
-      .with(
-        { type: 'show' },
-        () =>
-          ({
-            ...base,
-            type: 'show',
-            studios,
-            childCount,
-            grandchildCount,
-            rating: grouping.rating,
-          }) satisfies Show,
-      )
-      .with(
-        { type: 'album' },
-        () =>
-          ({
-            ...base,
-            type: 'album',
-            childCount,
-            grandchildCount,
-          }) satisfies MusicAlbum,
-      )
-      .with(
-        { type: 'artist' },
-        () =>
-          ({
-            ...base,
-            type: 'artist',
-            childCount,
-            grandchildCount,
-          }) satisfies MusicArtist,
-      )
-      .exhaustive();
-
-    return result;
+    switch (grouping.type) {
+      case 'season':
+        return {
+          ...base,
+          type: 'season',
+          studios,
+          childCount,
+          grandchildCount,
+        } satisfies Season;
+      case 'show':
+        return {
+          ...base,
+          type: 'show',
+          studios,
+          childCount,
+          grandchildCount,
+          rating: grouping.rating,
+        } satisfies Show;
+      case 'album':
+        return {
+          ...base,
+          type: 'album',
+          childCount,
+          grandchildCount,
+        } satisfies MusicAlbum;
+      case 'artist':
+        return {
+          ...base,
+          type: 'artist',
+          childCount,
+          grandchildCount,
+        } satisfies MusicArtist;
+    }
   }
 }
 

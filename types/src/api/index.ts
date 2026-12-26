@@ -12,8 +12,8 @@ import { JellyfinItemFields, JellyfinItemKind } from '../jellyfin/index.js';
 import { TruthyQueryParam } from '../schemas/utilSchemas.js';
 import { SearchRequestSchema } from '../schemas/SearchRequest.js';
 import {
-  ChannelConcatStreamModes,
-  ChannelStreamModes,
+  SessionConcatStreamModes,
+  SessionStreamModes,
 } from '../schemas/channelSchema.js';
 import {
   CondensedChannelProgramSchema,
@@ -42,6 +42,7 @@ import {
 import { MaterializedSlot, RandomSlotScheduleSchema } from './RandomSlots.js';
 import { MaterializedTimeSlot, TimeSlotScheduleSchema } from './TimeSlots.js';
 
+export * from './AutoChannel.js';
 export * from './CommonSlots.js';
 export * from './RandomSlots.js';
 export * from './Scheduling.js';
@@ -95,6 +96,8 @@ export const CreateCustomShowRequestSchema = z.object({
   syncMediaSourceId: z.string().nullable(),
   syncMediaSourceType: z.enum(['plex']).nullable(),
   syncExternalPlaylistId: z.string().nullable(),
+  // Omitted leaves the assignment unchanged; null clears it.
+  streamSelectionProfileId: z.uuid().nullish(),
 });
 
 export type CreateCustomShowRequest = z.infer<
@@ -122,6 +125,8 @@ export const CreateFillerListRequestSchema = z.object({
       z.discriminatedUnion('type', [ContentProgramSchema, CustomProgramSchema]),
     )
     .min(1, 'A filler list must have at least one program.'),
+  // Omitted leaves the assignment unchanged; null clears it.
+  streamSelectionProfileId: z.uuid().nullish(),
 });
 
 export type CreateFillerListRequest = z.infer<
@@ -170,6 +175,9 @@ export const TimeBasedProgramLineupSchema = z.object({
   schedule: TimeSlotScheduleSchema,
   seed: z.number().array().optional(),
   discardCount: z.number().optional(),
+  // Rebuild the schedule at every cycle boundary instead of looping the saved
+  // items. Omitted keeps the channel's current setting.
+  rebuildEachCycle: z.boolean().optional(),
 });
 
 export const RandomSlotProgramLineupSchema = z.object({
@@ -178,6 +186,9 @@ export const RandomSlotProgramLineupSchema = z.object({
   schedule: RandomSlotScheduleSchema,
   seed: z.number().array().optional(),
   discardCount: z.number().optional(),
+  // Rebuild the schedule at every cycle boundary instead of looping the saved
+  // items. Omitted keeps the channel's current setting.
+  rebuildEachCycle: z.boolean().optional(),
 });
 
 export const UpdateChannelProgrammingRequestSchema = z.discriminatedUnion(
@@ -243,10 +254,20 @@ export type InsertMediaSourceRequest = z.infer<
   typeof InsertMediaSourceRequestSchema
 >;
 
+export const FfmpegErrorReasonSchema = z.enum(['not_found', 'failed_to_run']);
+
+export type FfmpegErrorReason = z.infer<typeof FfmpegErrorReasonSchema>;
+
 export const VersionApiResponseSchema = z.object({
   tunarr: z.string(),
   ffmpeg: z.string(),
-  nodejs: z.string(),
+  // Set when the server could not run the configured ffmpeg.
+  ffmpegError: z
+    .object({ reason: FfmpegErrorReasonSchema, message: z.string() })
+    .optional(),
+  etvNext: z.string().optional(),
+  // IANA zone the server schedules tasks in, such as "America/New_York".
+  timeZone: z.string(),
 });
 
 export type VersionApiResponse = z.infer<typeof VersionApiResponseSchema>;
@@ -334,7 +355,7 @@ export type StreamConnectionDetails = z.infer<
 
 export const ChannelSessionsResponseSchema = z.object({
   // TODO: Share types with session
-  type: z.enum([...ChannelStreamModes, ...ChannelConcatStreamModes]),
+  type: z.enum([...SessionStreamModes, ...SessionConcatStreamModes]),
   state: z.string(),
   numConnections: z.number().nonnegative(),
   connections: z.array(StreamConnectionDetailsSchema),
@@ -450,7 +471,6 @@ export const UpdateMediaSourceLibraryRequest = z.object({
 
 export const ProgramSearchRequest = z.object({
   query: SearchRequestSchema,
-  restrictSeachTo: z.array(z.string()).optional(),
   mediaSourceId: z.string().optional(),
   libraryId: z.string().optional(), // Limit search to a specific library
   page: z.number().optional(),
@@ -584,8 +604,92 @@ export const UpdateFeatureFlagsRequestSchema = z.object({
   disableVulkan: z.boolean().optional(),
   disableVaapiPad: z.boolean().optional(),
   xmltvCreditImagesEnabled: z.boolean().optional(),
+  ersatzTvNextEnabled: z.boolean().optional(),
 });
 
 export type UpdateFeatureFlagsRequest = z.infer<
   typeof UpdateFeatureFlagsRequestSchema
+>;
+
+export const BulkAssignFillersMaxChannels = 1_000;
+
+export const BulkAssignFillersRequestSchema = z
+  .object({
+    channelIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .max(BulkAssignFillersMaxChannels),
+    fillers: z
+      .array(
+        z.object({
+          fillerShowId: z.string().uuid(),
+          weight: z.number().int().positive(),
+          cooldownSeconds: z.number().int().nonnegative(),
+        }),
+      )
+      .min(1)
+      .max(100),
+    mode: z.enum(['add', 'replace']),
+  })
+  .superRefine((req, ctx) => {
+    // Each (channel, filler) pair is a primary key, so repeats would fail the insert.
+
+    if (new Set(req.channelIds).size !== req.channelIds.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['channelIds'],
+        message: 'channelIds must not contain duplicates',
+      });
+    }
+    const fillerIds = req.fillers.map((f) => f.fillerShowId);
+    if (new Set(fillerIds).size !== fillerIds.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fillers'],
+        message: 'fillers must not repeat a fillerShowId',
+      });
+    }
+  });
+
+export type BulkAssignFillersRequest = z.infer<
+  typeof BulkAssignFillersRequestSchema
+>;
+
+export const BulkAssignFillersResponseSchema = z.object({
+  added: z.number(),
+  updated: z.number(),
+});
+
+export type BulkAssignFillersResponse = z.infer<
+  typeof BulkAssignFillersResponseSchema
+>;
+
+export const RemoteStreamToolStatusSchema = z.object({
+  available: z.boolean(),
+  version: z.string().optional(),
+  executablePath: z.string().optional(),
+  configuredPath: z.string().optional(),
+  envOverride: z.boolean().optional(),
+});
+
+export type RemoteStreamToolStatus = z.infer<
+  typeof RemoteStreamToolStatusSchema
+>;
+
+export const RemoteStreamToolsStatusResponseSchema = z.object({
+  streamlink: RemoteStreamToolStatusSchema,
+  ytDlp: RemoteStreamToolStatusSchema,
+});
+
+export type RemoteStreamToolsStatusResponse = z.infer<
+  typeof RemoteStreamToolsStatusResponseSchema
+>;
+
+export const UpdateRemoteStreamToolsRequestSchema = z.object({
+  streamlinkExecutablePath: z.string().nullish(),
+  ytDlpExecutablePath: z.string().nullish(),
+});
+
+export type UpdateRemoteStreamToolsRequest = z.infer<
+  typeof UpdateRemoteStreamToolsRequestSchema
 >;

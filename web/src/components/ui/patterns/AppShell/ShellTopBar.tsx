@@ -117,7 +117,7 @@ const Wordmark = () => (
     component="span"
     sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.01em' }}
   >
-    Tunarr
+    ChannelFlow
   </Box>
 );
 
@@ -280,7 +280,7 @@ export const ShellTopBar = ({
     >
       <LinkButtonBase
         to="/guide"
-        aria-label={t`Tunarr home`}
+        aria-label="ChannelFlow home"
         sx={{ flex: 'none', gap: '10px', borderRadius: 2, color: 'inherit' }}
       >
         <Box

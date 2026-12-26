@@ -55,6 +55,7 @@ import Migration1767300603_AddExternalCollections from './db/Migration1767300603
 import Migration1771271020_FixCustomShowContentKey from './db/Migration1771271020_FixCustomShowContentKey.ts';
 import { Migration1798000000_EnsureChannelColumns } from './db/Migration1798000000_EnsureChannelColumns.ts';
 import { Migration1798100000_RestoreChannelColumns } from './db/Migration1798100000_RestoreChannelColumns.ts';
+import { Migration1798200000_RepairChannelCooldown } from './db/Migration1798200000_RepairChannelCooldown.ts';
 import { makeMigrationFromSqlFile } from './db/util.ts';
 
 export const LegacyMigrationNameToNewMigrationName = [
@@ -306,6 +307,7 @@ export class DirectMigrationProvider implements MigrationProvider {
         ),
         migration1798000000: Migration1798000000_EnsureChannelColumns,
         migration1798100000: Migration1798100000_RestoreChannelColumns,
+        migration1798200000: Migration1798200000_RepairChannelCooldown,
       } satisfies Record<string, TunarrDatabaseMigration>,
       wrapWithTransaction,
     );

@@ -3,10 +3,12 @@ import {
   type ShellIconButtonVariant,
 } from '@/components/ui/patterns/AppShell';
 import { useCopyToClipboardSync } from '@/hooks/useCopyToClipboard.ts';
-import { useM3ULink } from '@/hooks/useM3ULink.ts';
+import { useSystemSettings } from '@/hooks/useSystemSettings.ts';
 import { useVersion } from '@/hooks/useVersion.tsx';
-import { useXmlTvLink } from '@/hooks/useXmlTvLink.ts';
+import { useSettings } from '@/store/settings/selectors.ts';
 import { useLingui } from '@lingui/react/macro';
+import { isEmpty } from 'lodash-es';
+import { useMemo } from 'react';
 
 export const HelpMenuContainer = ({
   variant,
@@ -15,9 +17,27 @@ export const HelpMenuContainer = ({
 }) => {
   const { t } = useLingui();
   const { data: version, isPending, isError } = useVersion();
-  const xmlTvUrl = useXmlTvLink();
-  const m3uUrl = useM3ULink();
+  const { data: systemSettings } = useSystemSettings();
+  const settings = useSettings();
   const copy = useCopyToClipboardSync();
+
+  const { localBase, publicBase } = useMemo(() => {
+    const actualBackendUri = isEmpty(settings.backendUri)
+      ? window.location.origin
+      : settings.backendUri;
+    const raw = systemSettings as
+      | {
+          server?: { localUrl?: string; publicUrl?: string };
+          quickPin?: { localUrl?: string; publicUrl?: string };
+        }
+      | undefined;
+    return {
+      localBase:
+        raw?.server?.localUrl || raw?.quickPin?.localUrl || actualBackendUri,
+      publicBase:
+        raw?.server?.publicUrl || raw?.quickPin?.publicUrl || actualBackendUri,
+    };
+  }, [settings.backendUri, systemSettings]);
 
   return (
     <HelpMenu
@@ -34,8 +54,36 @@ export const HelpMenuContainer = ({
                 etvNext: version.etvNext,
               }
       }
-      onCopyXmlTvUrl={() => copy(xmlTvUrl, t`Copied XMLTV URL to clipboard`)}
-      onCopyM3uUrl={() => copy(m3uUrl, t`Copied M3U URL to clipboard`)}
+      onCopyXmlTvUrl={() =>
+        copy(`${localBase}/api/xmltv.xml`, t`Copied XMLTV URL to clipboard`)
+      }
+      onCopyM3uUrl={() =>
+        copy(`${localBase}/api/channels.m3u`, t`Copied M3U URL to clipboard`)
+      }
+      onCopyXmlTvLocalUrl={() =>
+        copy(
+          `${localBase}/api/xmltv.xml`,
+          `Copied XMLTV Local URL to clipboard`,
+        )
+      }
+      onCopyXmlTvPublicUrl={() =>
+        copy(
+          `${publicBase}/api/xmltv.xml`,
+          `Copied XMLTV Public URL to clipboard`,
+        )
+      }
+      onCopyM3uLocalUrl={() =>
+        copy(
+          `${localBase}/api/channels.m3u`,
+          `Copied M3U Local URL to clipboard`,
+        )
+      }
+      onCopyM3uPublicUrl={() =>
+        copy(
+          `${publicBase}/api/channels.m3u`,
+          `Copied M3U Public URL to clipboard`,
+        )
+      }
     />
   );
 };

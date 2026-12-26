@@ -28,6 +28,10 @@ export type HelpMenuProps = {
   version: HelpMenuVersion;
   onCopyXmlTvUrl: () => void;
   onCopyM3uUrl: () => void;
+  onCopyXmlTvLocalUrl?: () => void;
+  onCopyXmlTvPublicUrl?: () => void;
+  onCopyM3uLocalUrl?: () => void;
+  onCopyM3uPublicUrl?: () => void;
   variant?: ShellIconButtonVariant;
 };
 
@@ -35,7 +39,7 @@ const externalLinks = [
   { key: 'docs', href: 'https://tunarr.com/', icon: <TextSnippet /> },
   {
     key: 'github',
-    href: 'https://github.com/chrisbenincasa/tunarr',
+    href: 'https://github.com/binarygeek119/ChannelFlow',
     icon: <GitHub />,
   },
   {
@@ -53,12 +57,22 @@ export const HelpMenu = ({
   version,
   onCopyXmlTvUrl,
   onCopyM3uUrl,
+  onCopyXmlTvLocalUrl,
+  onCopyXmlTvPublicUrl,
+  onCopyM3uLocalUrl,
+  onCopyM3uPublicUrl,
   variant,
 }: HelpMenuProps) => {
   const { t } = useLingui();
   const menuId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = () => setAnchor(null);
+  const [submenuAnchor, setSubmenuAnchor] = useState<HTMLElement | null>(null);
+  const [submenuType, setSubmenuType] = useState<'XMLTV' | 'M3U' | null>(null);
+  const close = () => {
+    setAnchor(null);
+    setSubmenuAnchor(null);
+    setSubmenuType(null);
+  };
 
   const linkLabels = {
     docs: t`Documentation`,
@@ -81,6 +95,42 @@ export const HelpMenu = ({
         </ShellIconButton>
       </Tooltip>
       <Menu
+        anchorEl={submenuAnchor}
+        open={submenuType !== null && submenuAnchor !== null}
+        onClose={() => {
+          setSubmenuAnchor(null);
+          setSubmenuType(null);
+        }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { minWidth: 160 } } }}
+      >
+        <MenuItem
+          onClick={() => {
+            if (submenuType === 'XMLTV') {
+              (onCopyXmlTvLocalUrl ?? onCopyXmlTvUrl)();
+            } else if (submenuType === 'M3U') {
+              (onCopyM3uLocalUrl ?? onCopyM3uUrl)();
+            }
+            close();
+          }}
+        >
+          Local
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            if (submenuType === 'XMLTV') {
+              (onCopyXmlTvPublicUrl ?? onCopyXmlTvUrl)();
+            } else if (submenuType === 'M3U') {
+              (onCopyM3uPublicUrl ?? onCopyM3uUrl)();
+            }
+            close();
+          }}
+        >
+          Public
+        </MenuItem>
+      </Menu>
+      <Menu
         id={menuId}
         anchorEl={anchor}
         open={anchor !== null}
@@ -89,32 +139,20 @@ export const HelpMenu = ({
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{ paper: { sx: { minWidth: 240, mt: 1 } } }}
       >
-        <MenuItem
-          onClick={() => {
-            onCopyXmlTvUrl();
-            close();
-          }}
-        >
-          <ListItemIcon>
-            <ContentCopy fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>
-            <Trans>Copy XMLTV URL</Trans>
-          </ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            onCopyM3uUrl();
-            close();
-          }}
-        >
-          <ListItemIcon>
-            <ContentCopy fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>
-            <Trans>Copy M3U URL</Trans>
-          </ListItemText>
-        </MenuItem>
+        {(['XMLTV', 'M3U'] as const).map((type) => (
+          <MenuItem
+            key={type}
+            onClick={(e) => {
+              setSubmenuAnchor(e.currentTarget);
+              setSubmenuType(type);
+            }}
+          >
+            <ListItemIcon>
+              <ContentCopy fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{type}</ListItemText>
+          </MenuItem>
+        ))}
         <Divider />
         {externalLinks.map((link) => (
           <MenuItem
@@ -138,7 +176,7 @@ export const HelpMenu = ({
             }}
             primary={
               version.state === 'loaded' ? (
-                <Trans>Tunarr {version.tunarr}</Trans>
+                ChannelFlow {version.tunarr}
               ) : version.state === 'error' ? (
                 <Trans>Version unknown</Trans>
               ) : (

@@ -6,13 +6,20 @@ import { useOnboardingComplete } from '@/hooks/useOnboarding.ts';
 import { useSystemHealthChecks } from '@/hooks/useSystemHealthChecks.ts';
 import { useLingui } from '@lingui/react/macro';
 import {
+  Audiotrack,
+  Cloud,
   Computer,
   Home,
+  Info,
+  Newspaper,
+  PushPin,
   Settings,
   SettingsRemote,
+  Storage as StorageIcon,
   Tune,
   Tv,
   VideoLibrary,
+  WarningAmber,
 } from '@mui/icons-material';
 import { countBy } from 'lodash-es';
 import { useMemo } from 'react';
@@ -64,7 +71,13 @@ export const useShellNav = (): ShellNav => {
           label: t`Channels`,
           to: '/channels',
           icon: <SettingsRemote />,
-          pages: [],
+          pages: [
+            {
+              id: 'presets',
+              label: t`Presets`,
+              to: '/channels/presets',
+            },
+          ],
         },
         {
           id: 'library',
@@ -97,6 +110,55 @@ export const useShellNav = (): ShellNav => {
             },
             { id: 'trash', label: t`Trash`, to: '/library/trash' },
           ],
+        },
+        {
+          id: 'sources',
+          label: t`Sources`,
+          to: '/media_sources',
+          icon: <StorageIcon />,
+          pages: [],
+        },
+        {
+          id: 'weather',
+          label: 'Weather',
+          to: '/weather',
+          icon: <Cloud />,
+          pages: [],
+        },
+        {
+          id: 'news',
+          label: 'News',
+          to: '/news',
+          icon: <Newspaper />,
+          pages: [],
+        },
+        {
+          id: 'quickpin',
+          label: 'Quick Pin',
+          to: '/quickpin',
+          icon: <PushPin />,
+          pages: [],
+        },
+        {
+          id: 'commercialbrainz',
+          label: 'CommercialBrainz',
+          to: '/commercialbrainz',
+          icon: <Audiotrack />,
+          pages: [],
+        },
+        {
+          id: 'emergency',
+          label: 'Emergency Broadcast System',
+          to: '/emergency',
+          icon: <WarningAmber />,
+          pages: [],
+        },
+        {
+          id: 'credits',
+          label: 'Credits',
+          to: '/credits',
+          icon: <Info />,
+          pages: [],
         },
         {
           id: 'profiles',
@@ -149,6 +211,24 @@ export const useShellNav = (): ShellNav => {
           { id: 'hdhr', label: t`HDHR`, to: '/settings/hdhr' },
           { id: 'scanner', label: t`Scanner`, to: '/settings/scanner' },
           { id: 'features', label: t`Features`, to: '/settings/features' },
+          { id: 'music-packs', label: 'Music Packs', to: '/settings/music-packs' },
+          { id: 'ai', label: 'AI', to: '/settings/ai' },
+          {
+            id: 'commercialbrainz',
+            label: 'CommercialBrainz',
+            to: '/settings/commercialbrainz',
+          },
+          {
+            id: 'commercial-detect',
+            label: 'CommercialDetect',
+            to: '/settings/commercial-detect',
+          },
+          { id: 'offair', label: 'Off Air', to: '/settings/offair' },
+          {
+            id: 'apppassword',
+            label: 'App Password',
+            to: '/settings/apppassword',
+          },
         ],
       },
     }),

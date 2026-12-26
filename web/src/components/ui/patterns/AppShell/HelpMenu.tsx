@@ -176,7 +176,7 @@ export const HelpMenu = ({
             }}
             primary={
               version.state === 'loaded' ? (
-                ChannelFlow {version.tunarr}
+                `ChannelFlow ${version.tunarr}`
               ) : version.state === 'error' ? (
                 <Trans>Version unknown</Trans>
               ) : (

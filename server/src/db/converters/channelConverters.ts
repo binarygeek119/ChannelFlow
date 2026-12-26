@@ -44,9 +44,9 @@ export const dbChannelToApiChannel = ({
     streamMode: channel.streamMode,
     transcodeConfigId: channel.transcodeConfigId,
     subtitlesEnabled: channel.subtitlesEnabled ?? false,
-    subtitlePreferences: isNonEmptyArray(subtitlePreferences)
-      ? subtitlePreferences
-      : undefined,
+    //     subtitlePreferences: isNonEmptyArray(subtitlePreferences)
+    //       ? subtitlePreferences
+    //       : undefined,
     aiConfig: nilToUndefined(channel.aiConfig),
     useEtvNext: channel.useEtvNext ?? false,
     streamSelectionProfileId: channel.streamSelectionProfileId ?? null,
@@ -85,9 +85,9 @@ export const ormChannelToApiChannel = ({
     streamMode: channel.streamMode,
     transcodeConfigId: channel.transcodeConfigId,
     subtitlesEnabled: channel.subtitlesEnabled ?? false,
-    subtitlePreferences: isNonEmptyArray(subtitlePreferences)
-      ? subtitlePreferences
-      : undefined,
+    //     subtitlePreferences: isNonEmptyArray(subtitlePreferences)
+    //       ? subtitlePreferences
+    //       : undefined,
     aiConfig: nilToUndefined(channel.aiConfig),
     useEtvNext: channel.useEtvNext ?? false,
     streamSelectionProfileId: channel.streamSelectionProfileId ?? null,

@@ -19,7 +19,6 @@ import { RouterButtonLink } from '../../components/base/RouterButtonLink.tsx';
 import ConnectMediaSources from '../../components/settings/ConnectMediaSources.tsx';
 import { useMediaSources } from '../../hooks/settingsHooks.ts';
 import { useVersion } from '../../hooks/useVersion.tsx';
-import { updateShowWelcomeState } from '../../store/themeEditor/actions.ts';
 
 export default function WelcomePage() {
   const { t } = useLingui();
@@ -83,7 +82,7 @@ export default function WelcomePage() {
   };
 
   const handleFinish = () => {
-    updateShowWelcomeState();
+    // updateShowWelcomeState(); // TODO: Re-add welcome state management
     navigate({ to: '/channels/new' }).catch(console.warn);
   };
 

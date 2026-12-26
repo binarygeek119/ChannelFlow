@@ -10,6 +10,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import type { Insertable, Selectable, Updateable } from 'kysely';
+import type { ChannelAiConfig } from '@tunarr/types';
 import {
   ChannelStreamModes,
   type ChannelIcon,
@@ -48,12 +49,13 @@ export const Channel = sqliteTable(
     transcoding: text({ mode: 'json' }).$type<ChannelTranscodingSettings>(),
     transcodeConfigId: text().notNull(),
     watermark: text({ mode: 'json' }).$type<ChannelWatermark>(),
+    subtitlesEnabled: integer({ mode: 'boolean' }).default(false),
     useEtvNext: integer({ mode: 'boolean' }).default(false),
     streamSelectionProfileId: text().references(
       () => StreamSelectionProfile.uuid,
       { onDelete: 'set null' },
     ),
-    aiConfig: text({ mode: 'json' }).$type<import('@tunarr/types').ChannelAiConfig | null>(),
+    aiConfig: text({ mode: 'json' }).$type<ChannelAiConfig | null>(),
   },
   (table) => [
     uniqueIndex('channel_number_unique').on(table.number),

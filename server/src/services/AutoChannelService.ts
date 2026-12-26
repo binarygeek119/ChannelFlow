@@ -233,6 +233,7 @@ export class AutoChannelService {
         },
         streamMode: 'hls',
         transcodeConfigId: transcodeConfig.uuid,
+        subtitlesEnabled: false,
         useEtvNext: false,
       };
 

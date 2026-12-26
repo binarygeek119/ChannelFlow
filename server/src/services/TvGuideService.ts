@@ -1547,6 +1547,7 @@ export class TVGuideService {
           .orderBy('isDefault desc')
           .executeTakeFirstOrThrow()
       ).uuid,
+      subtitlesEnabled: false,
       useEtvNext: false,
       streamSelectionProfileId: null,
     };

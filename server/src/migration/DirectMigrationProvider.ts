@@ -302,6 +302,8 @@ export class DirectMigrationProvider implements MigrationProvider {
         migration1797896279: makeMigrationFromSqlFile(
           './sql/0068_nebulous_reavers.sql',
         ),
+        migration1798000000: makeMigrationFromSqlFile(
+          './sql/0069_channel_subtitles_enabled.sql',
         ),
       } satisfies Record<string, TunarrDatabaseMigration>,
       wrapWithTransaction,

@@ -94,7 +94,7 @@ function getDefaultFormValues(channel: Channel): DeepRequired<SaveableChannel> {
       enabled: channel.onDemand.enabled,
     },
     subtitlesEnabled: channel.subtitlesEnabled,
-    subtitlePreferences: channel.subtitlePreferences ?? [],
+    //     subtitlePreferences: channel.subtitlePreferences ?? [],
     aiConfig: channel.aiConfig ?? {
       enabled: false,
       kinds: ['movie', 'series', 'episode'],

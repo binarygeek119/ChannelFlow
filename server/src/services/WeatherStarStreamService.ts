@@ -47,7 +47,7 @@ function escDrawtext(s: string): string {
     .replace(/\\/g, '\\\\')
     .replace(/:/g, '\\:')
     .replace(/'/g, "\\'")
-    .replace(/%/g, '\\%')
+    .replace(/%/g, '%%')
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]');
 }

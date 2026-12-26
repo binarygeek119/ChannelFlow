@@ -27,12 +27,11 @@ const sections: CreditSection[] = [
       </>,
       <>
         <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> —{' '}
-        <CreditLink href="https://github.com/netbymatt/ws4kp">WeatherStar 4000+</CreditLink> and{' '}
+        <CreditLink href="https://github.com/netbymatt/ws4kp">WeatherStar 4000+</CreditLink>
       </>,
       <>
         <CreditLink href="https://github.com/jasongdove">jasongdove</CreditLink> —{' '}
-        <CreditLink href="https://github.com/ErsatzTV/next">ErsatzTV/next</CreditLink> and{' '}
-        <CreditLink href="https://github.com/ErsatzTV/legacy">ErsatzTV/legacy</CreditLink>
+        <CreditLink href="https://github.com/ErsatzTV/next">ErsatzTV/next</CreditLink>
       </>,
       <>
         <CreditLink href="https://github.com/liam8888999">liam8888999</CreditLink> —{' '}

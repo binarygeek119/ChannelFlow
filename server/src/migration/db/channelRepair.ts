@@ -36,7 +36,7 @@ const ChannelColumns = [
 const ExpectedColumnTypes = new Map<string, string>(
   ChannelColumns.map(([name, def]) => [
     name,
-    def.split(' ')[0].toLowerCase(),
+    (def.split(' ')[0] ?? 'text').toLowerCase(),
   ]),
 );
 

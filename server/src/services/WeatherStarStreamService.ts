@@ -52,6 +52,44 @@ function escDrawtext(s: string): string {
     .replace(/\]/g, '\\]');
 }
 
+function escFilterPath(p: string): string {
+  return p.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function resolveWs4kpAsset(...parts: string[]): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), 'web/public/weatherstar/ws4kp/server', ...parts),
+    path.resolve(process.cwd(), 'server/assets/weatherstar/ws4kp/server', ...parts),
+    path.resolve(process.cwd(), 'web/public/weatherstar/ws4kp', ...parts),
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return null;
+}
+
+function ws4kpFontfile(): string | null {
+  return (
+    resolveWs4kpAsset('fonts', 'Star4000 Extended.woff') ??
+    resolveWs4kpAsset('fonts', 'Star4000.ttf') ??
+    resolveWs4kpAsset('fonts', 'Star4000.woff')
+  );
+}
+
+function ws4kpBackground(): string | null {
+  return (
+    resolveWs4kpAsset('images', 'backgrounds', '1.png') ??
+    resolveWs4kpAsset('images', 'backgrounds', '2.png')
+  );
+}
+
+function ws4kpRadarBasemap(): string | null {
+  return (
+    resolveWs4kpAsset('images', 'maps', 'basemap.webp') ??
+    resolveWs4kpAsset('images', 'maps', 'radar.webp')
+  );
+}
+
 function weatherCodeText(code?: number): string {
   const m: Record<number, string> = {
     0: 'Clear', 1: 'Mostly Clear', 2: 'Partly Cloudy', 3: 'Cloudy',
@@ -252,7 +290,7 @@ async function fetchWeather(location: string): Promise<WeatherData | null> {
   }
 }
 
-function buildFilter(_w: number, _h: number, _channelName: string, weather: WeatherData | null, radarPath?: string | null): string {
+function buildFilter(_w: number, _h: number, _channelName: string, weather: WeatherData | null, radarPath?: string | null, opts?: { fontfile?: string | null; hasBgImage?: boolean }): string {
   const title = 'WEATHERSTAR 4000+';
   const now = dayjs().format('h:mm A');
   const date = dayjs().format('ddd MMM D');
@@ -261,21 +299,24 @@ function buildFilter(_w: number, _h: number, _channelName: string, weather: Weat
   const pages = 5;
   const cycle = PAGE * pages;
   const en = (page: number) => `:enable='lt(mod(t\\,${cycle})\\,${(page + 1) * PAGE})*gte(mod(t\\,${cycle})\\,${page * PAGE})'`;
+  const font = opts?.fontfile ? `fontfile='${escFilterPath(opts.fontfile)}'` : `font=DejaVu Sans`;
   const lines: string[] = [];
 
   // Background + chrome always on
-  lines.push(`drawbox=x=0:y=0:w=iw:h=ih:color=0x0b2a5a@1:t=fill`);
-  lines.push(`drawbox=x=0:y=0:w=iw:h=90:color=0x001f5c@1:t=fill`);
+  if (!opts?.hasBgImage) {
+    lines.push(`drawbox=x=0:y=0:w=iw:h=ih:color=0x0b2a5a@1:t=fill`);
+  }
+  lines.push(`drawbox=x=0:y=0:w=iw:h=90:color=0x001f5c@0.92:t=fill`);
   lines.push(`drawbox=x=0:y=90:w=iw:h=6:color=0xffcc00@1:t=fill`);
-  lines.push(`drawbox=x=0:y=ih-56:w=iw:h=56:color=0x001f5c@1:t=fill`);
+  lines.push(`drawbox=x=0:y=ih-56:w=iw:h=56:color=0x001f5c@0.92:t=fill`);
   lines.push(`drawbox=x=0:y=ih-62:w=iw:h=6:color=0xffcc00@1:t=fill`);
-  lines.push(`drawtext=text='${escDrawtext(title)}':fontcolor=0xffcc00:fontsize=42:x=40:y=24:font=DejaVu Sans`);
-  lines.push(`drawtext=text='${escDrawtext(date)}':fontcolor=white:fontsize=28:x=w-tw-260:y=18:font=DejaVu Sans`);
-  lines.push(`drawtext=text='${escDrawtext(now)}':fontcolor=white:fontsize=28:x=w-tw-40:y=18:font=DejaVu Sans`);
-  lines.push(`drawtext=text='${loc}':fontcolor=white:fontsize=34:x=40:y=110:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${escDrawtext(title)}':fontcolor=0xffcc00:fontsize=42:x=40:y=24:${font}`);
+  lines.push(`drawtext=text='${escDrawtext(date)}':fontcolor=white:fontsize=28:x=w-tw-260:y=18:${font}`);
+  lines.push(`drawtext=text='${escDrawtext(now)}':fontcolor=white:fontsize=28:x=w-tw-40:y=18:${font}`);
+  lines.push(`drawtext=text='${loc}':fontcolor=white:fontsize=34:x=40:y=110:${font}`);
 
   if (!weather) {
-    lines.push(`drawtext=text='WEATHER DATA UNAVAILABLE':fontcolor=0xffcc00:fontsize=44:x=(w-text_w)/2:y=(h-text_h)/2:font=DejaVu Sans`);
+    lines.push(`drawtext=text='WEATHER DATA UNAVAILABLE':fontcolor=0xffcc00:fontsize=44:x=(w-text_w)/2:y=(h-text_h)/2:${font}`);
     return lines.join(',');
   }
 
@@ -288,38 +329,38 @@ function buildFilter(_w: number, _h: number, _channelName: string, weather: Weat
 
   // Page 0: Current Conditions
   const e0 = en(0);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e0}`);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e0}`);
-  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=120:x=100:y=240:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='${cond}':fontcolor=0xffcc00:fontsize=42:x=100:y=380:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='HUMIDITY\\: ${escDrawtext(hum)}':fontcolor=white:fontsize=30:x=700:y=260:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='WIND\\: ${escDrawtext(wind)}':fontcolor=white:fontsize=30:x=700:y=310:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='HIGH\\: ${escDrawtext(hi)}':fontcolor=white:fontsize=30:x=700:y=360:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='LOW\\: ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=700:y=410:font=DejaVu Sans${e0}`);
-  lines.push(`drawtext=text='CONDITIONS AT ${loc}':fontcolor=0xdddddd:fontsize=24:x=80:y=560:font=DejaVu Sans${e0}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.88:t=fill${e0}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@0.95:t=fill${e0}`);
+  lines.push(`drawtext=text='CURRENT CONDITIONS':fontcolor=white:fontsize=32:x=80:y=170:${font}${e0}`);
+  lines.push(`drawtext=text='${escDrawtext(temp)}':fontcolor=white:fontsize=120:x=100:y=240:${font}${e0}`);
+  lines.push(`drawtext=text='${cond}':fontcolor=0xffcc00:fontsize=42:x=100:y=380:${font}${e0}`);
+  lines.push(`drawtext=text='HUMIDITY\\: ${escDrawtext(hum)}':fontcolor=white:fontsize=30:x=700:y=260:${font}${e0}`);
+  lines.push(`drawtext=text='WIND\\: ${escDrawtext(wind)}':fontcolor=white:fontsize=30:x=700:y=310:${font}${e0}`);
+  lines.push(`drawtext=text='HIGH\\: ${escDrawtext(hi)}':fontcolor=white:fontsize=30:x=700:y=360:${font}${e0}`);
+  lines.push(`drawtext=text='LOW\\: ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=700:y=410:${font}${e0}`);
+  lines.push(`drawtext=text='CONDITIONS AT ${loc}':fontcolor=0xdddddd:fontsize=24:x=80:y=560:${font}${e0}`);
 
   // Page 1: Extended Forecast
   const e1 = en(1);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e1}`);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e1}`);
-  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e1}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.88:t=fill${e1}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@0.95:t=fill${e1}`);
+  lines.push(`drawtext=text='EXTENDED FORECAST':fontcolor=white:fontsize=32:x=80:y=170:${font}${e1}`);
   weather.daily.slice(0, 5).forEach((d, i) => {
     const y = 230 + i * 78;
     const day = escDrawtext(dayjs(d.date).format('ddd').toUpperCase());
     const dHi = d.max != null ? `${Math.round(d.max)}F` : '--';
     const dLo = d.min != null ? `${Math.round(d.min)}F` : '--';
     const dCond = escDrawtext(weatherCodeText(d.code).slice(0, 20).toUpperCase());
-    lines.push(`drawtext=text='${day}':fontcolor=0xffcc00:fontsize=30:x=100:y=${y}:font=DejaVu Sans${e1}`);
-    lines.push(`drawtext=text='HIGH ${dHi}  LOW ${dLo}':fontcolor=white:fontsize=28:x=280:y=${y}:font=DejaVu Sans${e1}`);
-    lines.push(`drawtext=text='${dCond}':fontcolor=0xdddddd:fontsize=26:x=620:y=${y}:font=DejaVu Sans${e1}`);
+    lines.push(`drawtext=text='${day}':fontcolor=0xffcc00:fontsize=30:x=100:y=${y}:${font}${e1}`);
+    lines.push(`drawtext=text='HIGH ${dHi}  LOW ${dLo}':fontcolor=white:fontsize=28:x=280:y=${y}:${font}${e1}`);
+    lines.push(`drawtext=text='${dCond}':fontcolor=0xdddddd:fontsize=26:x=620:y=${y}:${font}${e1}`);
   });
 
   // Page 2: Local/Hourly Forecast
   const e2 = en(2);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e2}`);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e2}`);
-  lines.push(`drawtext=text='LOCAL FORECAST':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e2}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.88:t=fill${e2}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@0.95:t=fill${e2}`);
+  lines.push(`drawtext=text='LOCAL FORECAST':fontcolor=white:fontsize=32:x=80:y=170:${font}${e2}`);
   weather.hourly.slice(0, 8).forEach((hr, i) => {
     const col = i % 4;
     const row = Math.floor(i / 4);
@@ -329,41 +370,41 @@ function buildFilter(_w: number, _h: number, _channelName: string, weather: Weat
     const ht = hr.temp != null ? `${Math.round(hr.temp)}F` : '--';
     const hp = hr.precip != null ? `${hr.precip}%` : '--';
     const hc = escDrawtext(weatherCodeText(hr.code).slice(0, 12));
-    lines.push(`drawtext=text='${t}':fontcolor=0xffcc00:fontsize=28:x=${x}:y=${y}:font=DejaVu Sans${e2}`);
-    lines.push(`drawtext=text='${ht}':fontcolor=white:fontsize=36:x=${x}:y=${y + 35}:font=DejaVu Sans${e2}`);
-    lines.push(`drawtext=text='${hc}':fontcolor=0xdddddd:fontsize=20:x=${x}:y=${y + 78}:font=DejaVu Sans${e2}`);
-    lines.push(`drawtext=text='Rain ${hp}':fontcolor=0x99ccff:fontsize=20:x=${x}:y=${y + 104}:font=DejaVu Sans${e2}`);
+    lines.push(`drawtext=text='${t}':fontcolor=0xffcc00:fontsize=28:x=${x}:y=${y}:${font}${e2}`);
+    lines.push(`drawtext=text='${ht}':fontcolor=white:fontsize=36:x=${x}:y=${y + 35}:${font}${e2}`);
+    lines.push(`drawtext=text='${hc}':fontcolor=0xdddddd:fontsize=20:x=${x}:y=${y + 78}:${font}${e2}`);
+    lines.push(`drawtext=text='Rain ${hp}':fontcolor=0x99ccff:fontsize=20:x=${x}:y=${y + 104}:${font}${e2}`);
   });
 
   // Page 3: Today's Forecast / Almanac-style summary
   const e3 = en(3);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e3}`);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e3}`);
-  lines.push(`drawtext=text='AREA FORECAST':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e3}`);
-  lines.push(`drawtext=text='NOW':fontcolor=0xffcc00:fontsize=30:x=100:y=250:font=DejaVu Sans${e3}`);
-  lines.push(`drawtext=text='${escDrawtext(temp)}  ${cond}':fontcolor=white:fontsize=34:x=100:y=290:font=DejaVu Sans${e3}`);
-  lines.push(`drawtext=text='TODAY':fontcolor=0xffcc00:fontsize=30:x=100:y=360:font=DejaVu Sans${e3}`);
-  lines.push(`drawtext=text='HIGH ${escDrawtext(hi)}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=34:x=100:y=400:font=DejaVu Sans${e3}`);
-  lines.push(`drawtext=text='WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=28:x=100:y=460:font=DejaVu Sans${e3}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.88:t=fill${e3}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@0.95:t=fill${e3}`);
+  lines.push(`drawtext=text='AREA FORECAST':fontcolor=white:fontsize=32:x=80:y=170:${font}${e3}`);
+  lines.push(`drawtext=text='NOW':fontcolor=0xffcc00:fontsize=30:x=100:y=250:${font}${e3}`);
+  lines.push(`drawtext=text='${escDrawtext(temp)}  ${cond}':fontcolor=white:fontsize=34:x=100:y=290:${font}${e3}`);
+  lines.push(`drawtext=text='TODAY':fontcolor=0xffcc00:fontsize=30:x=100:y=360:${font}${e3}`);
+  lines.push(`drawtext=text='HIGH ${escDrawtext(hi)}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=34:x=100:y=400:${font}${e3}`);
+  lines.push(`drawtext=text='WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=28:x=100:y=460:${font}${e3}`);
   const tonight = weather.daily[0];
   const tonightCond = escDrawtext(weatherCodeText(tonight?.code).slice(0, 24));
-  lines.push(`drawtext=text='TONIGHT':fontcolor=0xffcc00:fontsize=30:x=100:y=520:font=DejaVu Sans${e3}`);
-  lines.push(`drawtext=text='${tonightCond}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=100:y=560:font=DejaVu Sans${e3}`);
+  lines.push(`drawtext=text='TONIGHT':fontcolor=0xffcc00:fontsize=30:x=100:y=520:${font}${e3}`);
+  lines.push(`drawtext=text='${tonightCond}  LOW ${escDrawtext(lo)}':fontcolor=white:fontsize=30:x=100:y=560:${font}${e3}`);
 
   // Page 4: Local Radar
   const e4 = en(4);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.92:t=fill${e4}`);
-  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@1:t=fill${e4}`);
-  lines.push(`drawtext=text='LOCAL RADAR':fontcolor=white:fontsize=32:x=80:y=170:font=DejaVu Sans${e4}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=480:color=0x002d73@0.88:t=fill${e4}`);
+  lines.push(`drawbox=x=60:y=160:w=1160:h=52:color=0xcc3300@0.95:t=fill${e4}`);
+  lines.push(`drawtext=text='LOCAL RADAR':fontcolor=white:fontsize=32:x=80:y=170:${font}${e4}`);
   if (radarPath) {
-    lines.push(`drawtext=text='Radar image loading...':fontcolor=0xdddddd:fontsize=24:x=80:y=560:font=DejaVu Sans${e4}`);
+    lines.push(`drawtext=text='Radar image loading...':fontcolor=0xdddddd:fontsize=24:x=80:y=560:${font}${e4}`);
   } else {
-    lines.push(`drawtext=text='RADAR TEMPORARILY UNAVAILABLE':fontcolor=0xffcc00:fontsize=36:x=(w-text_w)/2:y=360:font=DejaVu Sans${e4}`);
-    lines.push(`drawtext=text='Check back shortly':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=420:font=DejaVu Sans${e4}`);
+    lines.push(`drawtext=text='RADAR TEMPORARILY UNAVAILABLE':fontcolor=0xffcc00:fontsize=36:x=(w-text_w)/2:y=360:${font}${e4}`);
+    lines.push(`drawtext=text='Check back shortly':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=420:${font}${e4}`);
   }
 
   // Bottom ticker always on
-  lines.push(`drawtext=text='${escDrawtext(cond)}   TEMP ${escDrawtext(temp)}   WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=24:x=40:y=h-40:font=DejaVu Sans`);
+  lines.push(`drawtext=text='${escDrawtext(cond)}   TEMP ${escDrawtext(temp)}   WIND ${escDrawtext(wind)}   HUMIDITY ${escDrawtext(hum)}':fontcolor=white:fontsize=24:x=40:y=h-40:${font}`);
   return lines.join(',');
 }
 
@@ -412,6 +453,7 @@ export class WeatherStarStreamService {
     const settingsLoc = opts.location?.trim() || sys.weather?.defaultLocation?.trim() || process.env.CHANNELFLOW_WEATHER_LOCATION?.trim() || 'New York, NY';
     const weather = opts.simple ? null : await fetchWeather(settingsLoc).catch(() => null);
     let radarPath: string | null = null;
+    let radarBasemapPath: string | null = null;
     if (!opts.simple) {
       const geo = await geocodeLocation(settingsLoc).catch(() => null);
       if (geo) {
@@ -427,10 +469,18 @@ export class WeatherStarStreamService {
           logger.debug({ location: settingsLoc }, 'Radar fetch timed out or failed, continuing without radar');
         }
       }
+      radarBasemapPath = ws4kpRadarBasemap();
+      if (!radarPath && radarBasemapPath) {
+        // Show WS4KP basemap on radar page when live radar is unavailable.
+        radarPath = radarBasemapPath;
+        radarBasemapPath = null;
+      }
     }
+    const fontfile = opts.simple ? null : ws4kpFontfile();
+    const bgPath = opts.simple ? null : ws4kpBackground();
     const vfBase = opts.simple
       ? `drawbox=x=0:y=0:w=iw:h=70:color=0x003399@1:t=fill,drawbox=x=30:y=130:w=1220:h=520:color=0x001a66@0.85:t=fill`
-      : buildFilter(w, h, opts.channelName, weather, radarPath);
+      : buildFilter(w, h, opts.channelName, weather, radarPath, { fontfile, hasBgImage: !!bgPath });
     const music = await this.resolveMusicPath();
     const audioInput = music
       ? ['-stream_loop', '-1', '-i', music]
@@ -439,17 +489,35 @@ export class WeatherStarStreamService {
     const args: string[] = [
       '-hide_banner', '-loglevel', 'warning',
       '-re',
-      '-f', 'lavfi', '-i', `color=c=#0b1d3a:s=${w}x${h}:r=30`,
-      ...audioInput,
     ];
+    if (bgPath) {
+      args.push('-loop', '1', '-framerate', '30', '-i', bgPath);
+    } else {
+      args.push('-f', 'lavfi', '-i', `color=c=#0b1d3a:s=${w}x${h}:r=30`);
+    }
+    args.push(...audioInput);
     let radarIdx = -1;
-    if (radarPath) { args.push('-loop', '1', '-i', radarPath); radarIdx = 2; } // 0=color,1=audio,2=radar
+    let basemapIdx = -1;
+    if (radarBasemapPath && radarPath && radarPath !== radarBasemapPath) {
+      args.push('-loop', '1', '-i', radarBasemapPath); // basemap
+      args.push('-loop', '1', '-i', radarPath);        // live radar overlay
+      basemapIdx = 2;
+      radarIdx = 3;
+    } else if (radarPath) {
+      args.push('-loop', '1', '-i', radarPath);
+      radarIdx = 2;
+    } // 0=bg/color,1=audio
     if (radarIdx >= 0) {
       const PAGE = 12, pages = 5, cycle = PAGE * pages; const e4 = `lt(mod(t\\,${cycle})\\,${5 * PAGE})*gte(mod(t\\,${cycle})\\,${4 * PAGE})`;
-      const fc = `[0:v]${vfBase}[vbase];[${radarIdx}:v]scale=920:420:force_original_aspect_ratio=decrease,pad=920:420:(ow-iw)/2:(oh-ih)/2:0x001a33@1[radar];[vbase][radar]overlay=180:210:enable='${e4}'[vout]`;
-      args.push('-filter_complex', fc, '-map', '[vout]', '-map', '1:a');
+      if (basemapIdx >= 0) {
+        const fc = `[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=30,${vfBase}[vbase];[${basemapIdx}:v]scale=920:420:force_original_aspect_ratio=decrease,pad=920:420:(ow-iw)/2:(oh-ih)/2:0x001a33@1[base];[${radarIdx}:v]scale=920:420:force_original_aspect_ratio=decrease,pad=920:420:(ow-iw)/2:(oh-ih)/2:black@0,format=rgba,colorchannelmixer=aa=0.75[radar];[base][radar]overlay=0:0[radarmap];[vbase][radarmap]overlay=180:210:enable='${e4}'[vout]`;
+        args.push('-filter_complex', fc, '-map', '[vout]', '-map', '1:a');
+      } else {
+        const fc = `[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=30,${vfBase}[vbase];[${radarIdx}:v]scale=920:420:force_original_aspect_ratio=decrease,pad=920:420:(ow-iw)/2:(oh-ih)/2:0x001a33@1[radar];[vbase][radar]overlay=180:210:enable='${e4}'[vout]`;
+        args.push('-filter_complex', fc, '-map', '[vout]', '-map', '1:a');
+      }
     } else {
-      args.push('-vf', vfBase, '-map', '0:v', '-map', '1:a');
+      args.push('-vf', `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=30,${vfBase}`, '-map', '0:v', '-map', '1:a');
     }
     args.push(
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',

@@ -618,8 +618,8 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           channelName: channel.name,
           location: (sysSettings as any).weather?.defaultLocation,
         });
-        // Wait briefly for playlist to appear
-        for (let i = 0; i < 40; i++) {
+        // Wait up to 30 seconds for playlist to appear
+        for (let i = 0; i < 120; i++) {
           try {
             const st = await fs.stat(entry.playlistPath);
             if (st.size > 0) break;
@@ -646,7 +646,8 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
         if (!videoPath) {
           void bulletinSvc.run({ required: true }).catch((e) => logger.warn(e, 'FlowWire bulletin generation failed'));
           const entry = await flowWireSvc.getOrCreatePlaceholderHls({ channelId: channel.uuid, ffmpegPath, message: 'Generating news bulletin...' });
-          for (let i = 0; i < 40; i++) {
+          // Wait up to 30 seconds for playlist to appear
+          for (let i = 0; i < 120; i++) {
             try { const st = await fs.stat(entry.playlistPath); if (st.size > 0) break; } catch {}
             await new Promise((r) => setTimeout(r, 250));
           }
@@ -660,7 +661,8 @@ export const streamApi: RouterPluginAsyncCallback = async (fastify) => {
           }
         }
         const entry = await flowWireSvc.getOrCreateHls({ channelId: channel.uuid, ffmpegPath, videoPath });
-        for (let i = 0; i < 40; i++) {
+        // Wait up to 30 seconds for playlist to appear
+        for (let i = 0; i < 120; i++) {
           try { const st = await fs.stat(entry.playlistPath); if (st.size > 0) break; } catch {}
           await new Promise((r) => setTimeout(r, 250));
         }

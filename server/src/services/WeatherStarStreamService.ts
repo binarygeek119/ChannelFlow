@@ -416,7 +416,16 @@ export class WeatherStarStreamService {
       const geo = await geocodeLocation(settingsLoc).catch(() => null);
       if (geo) {
         const rp = path.join(os.tmpdir(), `channelflow-radar-${Date.now()}.png`);
-        if (await fetchRadarImage(geo.lat, geo.lon, rp).catch(() => false)) radarPath = rp;
+        // Use a short timeout for radar - if it takes too long, skip it
+        const radarTimeout = Promise.race([
+          fetchRadarImage(geo.lat, geo.lon, rp),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000))
+        ]);
+        if (await radarTimeout.catch(() => false)) {
+          radarPath = rp;
+        } else {
+          logger.debug({ location: settingsLoc }, 'Radar fetch timed out or failed, continuing without radar');
+        }
       }
     }
     const vfBase = opts.simple
@@ -490,8 +499,8 @@ export class WeatherStarStreamService {
     });
     const entry: HlsEntry = { dir, playlistPath, process: proc, lastAccess: Date.now(), refreshAt: Date.now() + 30 * 60_000 };
     this.hlsStreams.set(opts.channelId, entry);
-    // wait for playlist or early exit
-    for (let i = 0; i < 40; i++) {
+    // wait for playlist or early exit (up to 30 seconds)
+    for (let i = 0; i < 120; i++) {
       try { const st = await fs.stat(playlistPath); if (st.size > 0) return entry; } catch {}
       if (proc.exitCode !== null) break;
       await new Promise((r) => setTimeout(r, 250));

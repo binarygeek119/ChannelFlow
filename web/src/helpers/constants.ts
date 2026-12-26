@@ -40,6 +40,7 @@ export const DefaultChannel: MarkOptional<
   streamMode: 'hls',
   useEtvNext: false,
   streamSelectionProfileId: null,
+  subtitlesEnabled: false,
 } as const;
 
 export const TranscodeResolutionOptions = [

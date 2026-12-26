@@ -38,6 +38,7 @@ export const makeStoryChannel = (
   offline: { mode: 'pic' },
   startTime: 0,
   useEtvNext: false,
+  subtitlesEnabled: false,
   ...overrides,
 });
 

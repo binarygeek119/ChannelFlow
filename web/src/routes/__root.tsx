@@ -3,11 +3,13 @@ import { TanStackRouterDevtools } from '@/dev/TanStackRouterDevtools';
 import { ErrorPage } from '@/pages/ErrorPage';
 import type { RouterContext } from '@/types/RouterContext';
 import { Trans } from '@lingui/react/macro';
-import { createRootRouteWithContext, redirect, isRedirect } from '@tanstack/react-router';
+import {
+  createRootRouteWithContext,
+  redirect,
+  isRedirect,
+} from '@tanstack/react-router';
 import { zodValidator } from '@tanstack/zod-adapter';
-import { isNonEmptyString, search as tunarrSearch } from '@tunarr/shared/util';
 import { isEmpty } from 'lodash-es';
-import type { SearchRequest } from '@tunarr/types/schemas';
 import { z } from 'zod/v4';
 import { RouterLink } from '../components/base/RouterLink.tsx';
 import type { RootSearchLocationSnapshot } from '../helpers/rootSearchSync.ts';
@@ -32,14 +34,21 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // Check if auth is required
     const token = localStorage.getItem('tunarr_auth_token');
     const settings = useStore.getState().settings;
-    const backendUri = settings.backendUri || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
-    const baseUrl = (isEmpty(backendUri) ? window.location.origin : backendUri).replace(/\/$/, '');
+    const backendUri =
+      settings.backendUri ||
+      (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
+    const baseUrl = (
+      isEmpty(backendUri) ? window.location.origin : backendUri
+    ).replace(/\/$/, '');
     try {
       const res = await fetch(`${baseUrl}/api/auth/status`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
-        const data = (await res.json()) as { authRequired: boolean; authenticated: boolean };
+        const data = (await res.json()) as {
+          authRequired: boolean;
+          authenticated: boolean;
+        };
         if (data.authRequired && !data.authenticated) {
           throw redirect({ to: '/login' });
         }

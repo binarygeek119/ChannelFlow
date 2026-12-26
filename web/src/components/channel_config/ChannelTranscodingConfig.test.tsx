@@ -99,6 +99,7 @@ const baseChannel: Channel = {
   onDemand: { enabled: false },
   programCount: 0,
   streamSelectionProfileId: null,
+  subtitlesEnabled: false,
   watermark: baseWatermark,
 };
 

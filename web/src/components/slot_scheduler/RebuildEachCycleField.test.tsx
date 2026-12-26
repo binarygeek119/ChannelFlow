@@ -25,6 +25,7 @@ function editChannel(onDemand: boolean) {
     transcodeConfigId: '11111111-1111-4111-8111-111111111111',
     useEtvNext: false,
     streamSelectionProfileId: null,
+    subtitlesEnabled: false,
   };
   useStore.setState((state) => {
     state.channelEditor.currentEntity = channel;

@@ -24,6 +24,8 @@ export type GeneralSettingsFormValues = {
   server: {
     backendUri: string;
     port: number;
+    localUrl: string;
+    publicUrl: string;
   };
   logging: {
     level: LogLevel | 'env';
@@ -87,6 +89,8 @@ export function toFormValues(
     server: {
       backendUri,
       port: settings.server.port,
+      localUrl: settings.server.localUrl ?? '',
+      publicUrl: settings.server.publicUrl ?? '',
     },
     logging: {
       level: settings.logging.useEnvVarLevel
@@ -215,6 +219,8 @@ export function toUpdateRequest(
     server: {
       ...settings.server,
       port: values.server.port,
+      localUrl: values.server.localUrl,
+      publicUrl: values.server.publicUrl,
     },
   };
 }

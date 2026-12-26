@@ -1,6 +1,5 @@
 import { Trans } from '@lingui/react/macro';
 import CssBaseline from '@mui/material/CssBaseline';
-import useMediaQuery from '@mui/material/useMediaQuery';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import React from 'react';
 import './App.css';
@@ -26,21 +25,21 @@ export function Root({ children }: { children?: React.ReactNode }) {
   const { data: authStatus } = useAuthStatus();
 
   useEffect(() => {
-    if (!isLoginPage && authStatus?.authRequired && !authStatus?.authenticated) {
+    if (
+      !isLoginPage &&
+      authStatus?.authRequired &&
+      !authStatus?.authenticated
+    ) {
       void navigate({ to: LoginPath });
     }
   }, [authStatus, isLoginPage, navigate]);
 
   const authResolved = authStatus !== undefined;
-  const isAuthenticated = authResolved && (!authStatus!.authRequired || authStatus!.authenticated);
+  const isAuthenticated =
+    authResolved && (!authStatus.authRequired || authStatus.authenticated);
   const { data: version } = useVersion({
     enabled: isAuthenticated,
   });
-
-  const theme = useTheme();
-  const darkMode = useIsDarkMode();
-
-  const smallViewport = useMediaQuery(theme.breakpoints.down('sm'));
 
   // The login route is rendered under this root layout. Do not gate it behind
   // authentication, or the login form can never be reached.

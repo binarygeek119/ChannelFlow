@@ -13,7 +13,7 @@ CREATE TABLE `__new_channel` (
 	`guide_minimum_duration` integer NOT NULL,
 	`icon` text NOT NULL,
 	`name` text NOT NULL,
-	`number` integer NOT NULL,
+	`number` real NOT NULL,
 	`offline` text NOT NULL,
 	`start_time` integer NOT NULL,
 	`stealth` integer DEFAULT false,
@@ -21,13 +21,15 @@ CREATE TABLE `__new_channel` (
 	`transcoding` text,
 	`transcode_config_id` text NOT NULL,
 	`watermark` text,
+	`subtitles_enabled` integer DEFAULT false,
 	`use_etv_next` integer DEFAULT false,
 	`stream_selection_profile_id` text,
+	`ai_config` text,
 	FOREIGN KEY (`stream_selection_profile_id`) REFERENCES `stream_selection_profiles`(`uuid`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "channel_stream_mode_check" CHECK("__new_channel"."stream_mode" in ('hls', 'hls_slower', 'mpegts', 'hls_direct', 'hls_direct_v2'))
 );
 --> statement-breakpoint
-INSERT INTO `__new_channel`("uuid", "created_at", "updated_at", "disable_filler_overlay", "duration", "filler_repeat_cooldown", "group_title", "guide_flex_title", "guide_minimum_duration", "icon", "name", "number", "offline", "start_time", "stealth", "stream_mode", "transcoding", "transcode_config_id", "watermark", "use_etv_next", "stream_selection_profile_id") SELECT "uuid", "created_at", "updated_at", "disable_filler_overlay", "duration", "filler_repeat_cooldown", "group_title", "guide_flex_title", "guide_minimum_duration", "icon", "name", "number", "offline", "start_time", "stealth", "stream_mode", "transcoding", "transcode_config_id", "watermark", "use_etv_next", "stream_selection_profile_id" FROM `channel`;--> statement-breakpoint
+INSERT INTO `__new_channel`("uuid", "created_at", "updated_at", "disable_filler_overlay", "duration", "filler_repeat_cooldown", "group_title", "guide_flex_title", "guide_minimum_duration", "icon", "name", "number", "offline", "start_time", "stealth", "stream_mode", "transcoding", "transcode_config_id", "watermark", "subtitles_enabled", "use_etv_next", "stream_selection_profile_id", "ai_config") SELECT "uuid", "created_at", "updated_at", "disable_filler_overlay", "duration", "filler_repeat_cooldown", "group_title", "guide_flex_title", "guide_minimum_duration", "icon", "name", "number", "offline", "start_time", "stealth", "stream_mode", "transcoding", "transcode_config_id", "watermark", "subtitles_enabled", "use_etv_next", "stream_selection_profile_id", "ai_config" FROM `channel`;--> statement-breakpoint
 DROP TABLE `channel`;--> statement-breakpoint
 ALTER TABLE `__new_channel` RENAME TO `channel`;--> statement-breakpoint
 CREATE TABLE `__new_custom_show` (

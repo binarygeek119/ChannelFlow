@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1fdaca20-5503-47c6-a7ab-a810dd200973",
-  "prevId": "8f611d81-5b1e-4dc8-ad86-816c9830f89f",
+  "id": "6a4880bc-a93e-45e8-bc44-8d305d96576c",
+  "prevId": "0bf97579-7928-49ab-9df4-63ed9e546455",
   "tables": {
     "artwork": {
       "name": "artwork",
@@ -267,7 +267,7 @@
         },
         "number": {
           "name": "number",
-          "type": "integer",
+          "type": "real",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -345,6 +345,13 @@
           "notNull": false,
           "autoincrement": false,
           "default": false
+        },
+        "ai_config": {
+          "name": "ai_config",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

@@ -53,6 +53,8 @@ import Migration1764022266_AddCreditGroupingIndex from './db/Migration1764022266
 import Migration1764022464_AddArtworkIndexes from './db/Migration1764022464_AddArtworkIndexes.ts';
 import Migration1767300603_AddExternalCollections from './db/Migration1767300603_AddExternalCollections.ts';
 import Migration1771271020_FixCustomShowContentKey from './db/Migration1771271020_FixCustomShowContentKey.ts';
+import Migration1798000000_EnsureChannelColumns from './db/Migration1798000000_EnsureChannelColumns.ts';
+import Migration1798100000_RestoreChannelColumns from './db/Migration1798100000_RestoreChannelColumns.ts';
 import { makeMigrationFromSqlFile } from './db/util.ts';
 
 export const LegacyMigrationNameToNewMigrationName = [
@@ -302,9 +304,8 @@ export class DirectMigrationProvider implements MigrationProvider {
         migration1797896279: makeMigrationFromSqlFile(
           './sql/0068_nebulous_reavers.sql',
         ),
-        migration1798000000: makeMigrationFromSqlFile(
-          './sql/0069_channel_subtitles_enabled.sql',
-        ),
+        migration1798000000: Migration1798000000_EnsureChannelColumns,
+        migration1798100000: Migration1798100000_RestoreChannelColumns,
       } satisfies Record<string, TunarrDatabaseMigration>,
       wrapWithTransaction,
     );

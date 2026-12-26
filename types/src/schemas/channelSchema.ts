@@ -240,7 +240,7 @@ export const ChannelSchema = z.object({
   transcodeConfigId: z.uuid(),
   sessions: z.array(ChannelSessionSchema).optional(),
   subtitlesEnabled: z.boolean(),
-  subtitlePreferences: z.array(SubtitlePreference).nonempty().optional(),
+  //   subtitlePreferences: z.array(SubtitlePreference).nonempty().optional(),
   aiConfig: ChannelAiConfigSchema.optional(),
 
   /**

@@ -304,7 +304,7 @@ function defaultNewChannel(
   };
 }
 
-export const presetsApi: RouterPluginAsyncCallback = (fastify) => {
+export const presetsApi: RouterPluginAsyncCallback = async (fastify) => {
   fastify.get(
     '/presets',
     {
@@ -423,4 +423,5 @@ export const presetsApi: RouterPluginAsyncCallback = (fastify) => {
         .send({ id: channel.id, name: channel.name, number: channel.number });
     },
   );
+  await Promise.resolve();
 };

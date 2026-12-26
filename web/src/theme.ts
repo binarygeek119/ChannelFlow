@@ -60,43 +60,6 @@ const makePalette = (
     hover: alpha(c.text, 0.06),
     selected: alpha(c.accent, 0.14),
   },
-  shape: {
-    borderRadius: 8,
-  },
-  typography: {
-    fontFamily: '"Noto Sans", "Segoe UI", system-ui, sans-serif',
-  },
-  components: {
-    MuiCssBaseline: {
-      styleOverrides: {
-        body: {
-          scrollbarColor: `${c.accent} #161616`,
-        },
-      },
-    },
-    MuiButton: {
-      styleOverrides: {
-        root: {
-          textTransform: 'none',
-          fontWeight: 600,
-        },
-      },
-    },
-    MuiAppBar: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-        },
-      },
-    },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundImage: 'none',
-        },
-      },
-    },
-  },
   tokens: c,
 });
 

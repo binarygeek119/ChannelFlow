@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "dgSpecHash": "Q4hoPIVt8xc=",
+  "success": true,
+  "projectFilePath": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/ChannelFlow.Core.csproj",
+  "expectedPackageFiles": [
+    "/home/binarygeek119/.nuget/packages/microsoft.aspnetcore.app.internal.assets/10.0.13/microsoft.aspnetcore.app.internal.assets.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.data.sqlite.core/10.0.13/microsoft.data.sqlite.core.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.entityframeworkcore/10.0.13/microsoft.entityframeworkcore.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.entityframeworkcore.abstractions/10.0.13/microsoft.entityframeworkcore.abstractions.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.entityframeworkcore.analyzers/10.0.13/microsoft.entityframeworkcore.analyzers.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.entityframeworkcore.relational/10.0.13/microsoft.entityframeworkcore.relational.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.entityframeworkcore.sqlite/10.0.13/microsoft.entityframeworkcore.sqlite.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.entityframeworkcore.sqlite.core/10.0.13/microsoft.entityframeworkcore.sqlite.core.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/microsoft.extensions.dependencymodel/10.0.13/microsoft.extensions.dependencymodel.10.0.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/mysqlconnector/2.4.0/mysqlconnector.2.4.0.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/npgsql/10.0.3/npgsql.10.0.3.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/npgsql.entityframeworkcore.postgresql/10.0.3/npgsql.entityframeworkcore.postgresql.10.0.3.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/pomelo.entityframeworkcore.mysql/9.0.0/pomelo.entityframeworkcore.mysql.9.0.0.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/sqlitepclraw.bundle_e_sqlite3/2.1.13/sqlitepclraw.bundle_e_sqlite3.2.1.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/sqlitepclraw.core/2.1.13/sqlitepclraw.core.2.1.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/sqlitepclraw.lib.e_sqlite3/2.1.13/sqlitepclraw.lib.e_sqlite3.2.1.13.nupkg.sha512",
+    "/home/binarygeek119/.nuget/packages/sqlitepclraw.provider.e_sqlite3/2.1.13/sqlitepclraw.provider.e_sqlite3.2.1.13.nupkg.sha512"
+  ],
+  "logs": [
+    {
+      "code": "NU1608",
+      "level": "Warning",
+      "message": "Detected package version outside of dependency constraint: Pomelo.EntityFrameworkCore.MySql 9.0.0 requires Microsoft.EntityFrameworkCore.Relational (>= 9.0.0 && <= 9.0.999) but version Microsoft.EntityFrameworkCore.Relational 10.0.13 was resolved.",
+      "projectPath": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/ChannelFlow.Core.csproj",
+      "warningLevel": 1,
+      "filePath": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/ChannelFlow.Core.csproj",
+      "libraryId": "Microsoft.EntityFrameworkCore.Relational",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    },
+    {
+      "code": "NU1902",
+      "level": "Warning",
+      "message": "Package 'MySqlConnector' 2.4.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-473q-m89c-ghf8",
+      "projectPath": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/ChannelFlow.Core.csproj",
+      "warningLevel": 1,
+      "filePath": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/ChannelFlow.Core.csproj",
+      "libraryId": "MySqlConnector",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    }
+  ]
+}

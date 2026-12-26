@@ -6,6 +6,18 @@ import type { TimeFormat } from '@/store/settings/store.ts';
 import { Box, useColorScheme } from '@mui/material';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { SystemSettings } from '@tunarr/types';
+import {
+  DefaultAiSettings,
+  DefaultAppAuthSettings,
+  DefaultCommercialBrainzSettings,
+  DefaultCommercialDetectSettings,
+  DefaultMediaScannerSettings,
+  DefaultNewsSettings,
+  DefaultNextTranscodingSettings,
+  DefaultOffAirSettings,
+  DefaultQuickPinSettings,
+  DefaultWeatherSettings,
+} from '@tunarr/types';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Density } from '../../../themeTokens.ts';
@@ -20,7 +32,18 @@ import {
 } from './GeneralSettingsView.tsx';
 
 const settings: SystemSettings = {
-  server: { port: 8000, searchSettings: { snapshotIntervalHours: 4 } },
+  server: { port: 8000, searchSettings: { snapshotIntervalHours: 4 }, localUrl: '', publicUrl: '' },
+  quickPin: DefaultQuickPinSettings,
+  weather: DefaultWeatherSettings,
+  news: DefaultNewsSettings,
+  ai: DefaultAiSettings,
+  nextTranscoding: DefaultNextTranscodingSettings,
+  commercialBrainz: DefaultCommercialBrainzSettings,
+  commercialDetect: DefaultCommercialDetectSettings,
+  mediaScanner: DefaultMediaScannerSettings,
+  emergency: { alertDisplay: 'off', cutinIntervalMinutes: 15, cutinDurationSeconds: 20, location: '', source: 'auto' },
+  offAir: DefaultOffAirSettings,
+  appAuth: DefaultAppAuthSettings,
   logging: {
     logLevel: 'info',
     useEnvVarLevel: false,

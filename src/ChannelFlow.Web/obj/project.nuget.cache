@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "NZg8ck915R4=",
+  "success": true,
+  "projectFilePath": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Web/ChannelFlow.Web.csproj",
+  "expectedPackageFiles": [
+    "/home/binarygeek119/.nuget/packages/microsoft.aspnetcore.app.internal.assets/10.0.13/microsoft.aspnetcore.app.internal.assets.10.0.13.nupkg.sha512"
+  ],
+  "logs": []
+}

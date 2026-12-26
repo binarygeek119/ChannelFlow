@@ -1,0 +1,67 @@
+is_global = true
+build_property.TargetFramework = net10.0
+build_property.TargetFrameworkIdentifier = .NETCoreApp
+build_property.TargetFrameworkVersion = v10.0
+build_property.TargetPlatformMinVersion = 
+build_property.UsingMicrosoftNETSdkWeb = 
+build_property.ProjectTypeGuids = 
+build_property.InvariantGlobalization = 
+build_property.PlatformNeutralAssembly = 
+build_property.EnforceExtendedAnalyzerRules = 
+build_property._SupportedPlatformList = Linux,macOS,Windows,browser
+build_property.RootNamespace = ChannelFlow.Components
+build_property.RootNamespace = ChannelFlow.Components
+build_property.ProjectDir = /home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = 
+build_property.RazorLangVersion = 9.0
+build_property.SupportLocalizedComponentNames = 
+build_property.GenerateRazorMetadataSourceChecksumAttributes = 
+build_property.MSBuildProjectDirectory = /home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components
+build_property._RazorSourceGeneratorDebug = 
+build_property.EffectiveAnalysisLevelStyle = 10.0
+build_property.EnableCodeStyleSeverity = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/Card.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL0NhcmQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/ConfirmDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL0NvbmZpcm1EaWFsb2cucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/EmptyState.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL0VtcHR5U3RhdGUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/FormField.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL0Zvcm1GaWVsZC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/LoadingSpinner.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL0xvYWRpbmdTcGlubmVyLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/Modal.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL01vZGFsLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/PageHeader.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL1BhZ2VIZWFkZXIucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/StatusBadge.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL1N0YXR1c0JhZGdlLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Shared/Toast.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkL1RvYXN0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/_Imports.razor]
+build_metadata.AdditionalFiles.TargetPath = X0ltcG9ydHMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/Component1.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50MS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = b-c5sblg9x23

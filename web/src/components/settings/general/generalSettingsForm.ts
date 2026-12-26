@@ -13,6 +13,7 @@ import type {
 } from '@tunarr/types/schemas';
 import dayjs from 'dayjs';
 import { isEmpty, isEqual } from 'lodash-es';
+import type { GetApiSystemSettingsResponse } from '@/generated/types.gen.ts';
 
 export type ScheduleUnit = 'hour' | 'day';
 export type ArchiveFormat = 'zip' | 'tar' | 'targz';
@@ -74,7 +75,7 @@ const unitOf = (schedule: EverySchedule | undefined): ScheduleUnit =>
   schedule?.unit === 'hour' ? 'hour' : 'day';
 
 export function toFormValues(
-  settings: SystemSettings,
+  settings: GetApiSystemSettingsResponse,
   backendUri: string,
 ): GeneralSettingsFormValues {
   const roll = settings.logging.logRollConfig;
@@ -129,7 +130,7 @@ export function toFormValues(
 
 function toBackupConfigurations(
   values: GeneralSettingsFormValues['backups'],
-  settings: SystemSettings,
+  settings: GetApiSystemSettingsResponse,
 ): BackupConfiguration[] {
   if (!values.enabled) {
     return [];
@@ -179,7 +180,7 @@ function toBackupConfigurations(
 
 export function toUpdateRequest(
   values: GeneralSettingsFormValues,
-  settings: SystemSettings,
+  settings: GetApiSystemSettingsResponse,
 ): UpdateSystemSettingsRequest {
   const { level, categories, roll } = values.logging;
   const category = (value: CategoryLogLevel) =>

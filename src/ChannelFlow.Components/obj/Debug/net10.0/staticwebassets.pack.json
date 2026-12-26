@@ -1,0 +1,37 @@
+{
+  "Files": [
+    {
+      "Id": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/obj/Debug/net10.0/scopedcss/projectbundle/ChannelFlow.Components.bundle.scp.css",
+      "PackagePath": "staticwebassets/ChannelFlow.Components.74rpmbtxhf.bundle.scp.css"
+    },
+    {
+      "Id": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/wwwroot/background.png",
+      "PackagePath": "staticwebassets/background.png"
+    },
+    {
+      "Id": "/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Components/wwwroot/exampleJsInterop.js",
+      "PackagePath": "staticwebassets/exampleJsInterop.js"
+    },
+    {
+      "Id": "obj/Debug/net10.0/staticwebassets/msbuild.ChannelFlow.Components.Microsoft.AspNetCore.StaticWebAssetEndpoints.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssetEndpoints.props"
+    },
+    {
+      "Id": "obj/Debug/net10.0/staticwebassets/msbuild.ChannelFlow.Components.Microsoft.AspNetCore.StaticWebAssets.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssets.props"
+    },
+    {
+      "Id": "obj/Debug/net10.0/staticwebassets/msbuild.build.ChannelFlow.Components.props",
+      "PackagePath": "build\\ChannelFlow.Components.props"
+    },
+    {
+      "Id": "obj/Debug/net10.0/staticwebassets/msbuild.buildMultiTargeting.ChannelFlow.Components.props",
+      "PackagePath": "buildMultiTargeting\\ChannelFlow.Components.props"
+    },
+    {
+      "Id": "obj/Debug/net10.0/staticwebassets/msbuild.buildTransitive.ChannelFlow.Components.props",
+      "PackagePath": "buildTransitive\\ChannelFlow.Components.props"
+    }
+  ],
+  "ElementsToRemove": []
+}

@@ -188,9 +188,9 @@ export const nextIptvApi: RouterPluginAsyncCallback = async (fastify) => {
   });
 
   // Proxy HLS session files from next
-  fastify.get('/iptv/next/session/:number/*', { schema: { tags: ['Next'] } }, async (req, res) => {
-    const params = req.params as { number: string; '*': string };
-    const file = params['*'] ?? '';
+  fastify.get('/iptv/next/session/:number/:path', { schema: { tags: ['Next'] } }, async (req, res) => {
+    const params = req.params as { number: string; path: string };
+    const file = params.path ?? '';
     const sys = req.serverCtx.settings.systemSettings();
     const next = sys.nextTranscoding;
     if (!isNextEnabled(next)) return res.status(404).send();

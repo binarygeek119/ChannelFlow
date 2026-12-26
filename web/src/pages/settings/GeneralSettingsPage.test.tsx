@@ -13,6 +13,18 @@ import {
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import type { SystemSettings } from '@tunarr/types';
+import {
+  DefaultAiSettings,
+  DefaultAppAuthSettings,
+  DefaultCommercialBrainzSettings,
+  DefaultCommercialDetectSettings,
+  DefaultMediaScannerSettings,
+  DefaultNewsSettings,
+  DefaultNextTranscodingSettings,
+  DefaultOffAirSettings,
+  DefaultQuickPinSettings,
+  DefaultWeatherSettings,
+} from '@tunarr/types';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import GeneralSettingsPage from './GeneralSettingsPage.tsx';
 
@@ -42,7 +54,18 @@ vi.mock('@/components/settings/UnsavedNavigationAlert.tsx', () => ({
 vi.stubGlobal('__TUNARR_VERSION__', 'v1.0.0');
 
 const settings: SystemSettings = {
-  server: { port: 8000, searchSettings: { snapshotIntervalHours: 4 } },
+  server: { port: 8000, searchSettings: { snapshotIntervalHours: 4 }, localUrl: '', publicUrl: '' },
+  quickPin: DefaultQuickPinSettings,
+  weather: DefaultWeatherSettings,
+  news: DefaultNewsSettings,
+  ai: DefaultAiSettings,
+  nextTranscoding: DefaultNextTranscodingSettings,
+  commercialBrainz: DefaultCommercialBrainzSettings,
+  commercialDetect: DefaultCommercialDetectSettings,
+  mediaScanner: DefaultMediaScannerSettings,
+  emergency: { alertDisplay: 'off', cutinIntervalMinutes: 15, cutinDurationSeconds: 20, location: '', source: 'auto' },
+  offAir: DefaultOffAirSettings,
+  appAuth: DefaultAppAuthSettings,
   logging: {
     logLevel: 'info',
     useEnvVarLevel: false,

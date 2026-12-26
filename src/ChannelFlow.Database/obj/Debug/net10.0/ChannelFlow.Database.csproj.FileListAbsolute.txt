@@ -1,0 +1,15 @@
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/bin/Debug/net10.0/ChannelFlow.Database.deps.json
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/bin/Debug/net10.0/ChannelFlow.Database.runtimeconfig.json
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/bin/Debug/net10.0/ChannelFlow.Database.dll
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/bin/Debug/net10.0/ChannelFlow.Database.pdb
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.csproj.AssemblyReference.cache
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.GeneratedMSBuildEditorConfig.editorconfig
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.AssemblyInfoInputs.cache
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.AssemblyInfo.cs
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.csproj.CoreCompileInputs.cache
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.sourcelink.json
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.dll
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/refint/ChannelFlow.Database.dll
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.pdb
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ChannelFlow.Database.genruntimeconfig.cache
+/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Database/obj/Debug/net10.0/ref/ChannelFlow.Database.dll

@@ -1,0 +1,175 @@
+is_global = true
+build_property.TargetFramework = net10.0
+build_property.TargetFrameworkIdentifier = .NETCoreApp
+build_property.TargetFrameworkVersion = v10.0
+build_property.TargetPlatformMinVersion = 
+build_property.UsingMicrosoftNETSdkWeb = true
+build_property.ProjectTypeGuids = 
+build_property.InvariantGlobalization = 
+build_property.PlatformNeutralAssembly = 
+build_property.EnforceExtendedAnalyzerRules = 
+build_property._SupportedPlatformList = Linux,macOS,Windows
+build_property.RootNamespace = ChannelFlow.Core
+build_property.RootNamespace = ChannelFlow.Core
+build_property.ProjectDir = /home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = 
+build_property.RazorLangVersion = 9.0
+build_property.SupportLocalizedComponentNames = 
+build_property.GenerateRazorMetadataSourceChecksumAttributes = 
+build_property.MSBuildProjectDirectory = /home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core
+build_property._RazorSourceGeneratorDebug = 
+build_property.EffectiveAnalysisLevelStyle = 10.0
+build_property.EnableCodeStyleSeverity = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/App.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9BcHAucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/MainLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9NYWluTGF5b3V0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/About.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9BYm91dC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Ai.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9BaS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/ChannelEdit.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9DaGFubmVsRWRpdC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Channels.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9DaGFubmVscy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/ClientLogs.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9DbGllbnRMb2dzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Clients.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9DbGllbnRzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/CommercialBrainz.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9Db21tZXJjaWFsQnJhaW56LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Connections.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9Db25uZWN0aW9ucy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Credits.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9DcmVkaXRzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Dashboard.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9EYXNoYm9hcmQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Emergency.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9FbWVyZ2VuY3kucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/General.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9HZW5lcmFsLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Guide.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9HdWlkZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/HolidayChannel.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9Ib2xpZGF5Q2hhbm5lbC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Home.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9Ib21lLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Library.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9MaWJyYXJ5LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Lineup.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9MaW5ldXAucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Lists.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9MaXN0cy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Live.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9MaXZlLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Media.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9NZWRpYS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/MediaItem.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9NZWRpYUl0ZW0ucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Migration.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9NaWdyYXRpb24ucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/News.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9OZXdzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/OffAir.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9PZmZBaXIucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/People.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9QZW9wbGUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Presets.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9QcmVzZXRzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/QuickPin.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9RdWlja1Bpbi5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Scheduler.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9TY2hlZHVsZXIucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Settings.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9TZXR0aW5ncy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Setup.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9TZXR1cC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Sidecar.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9TaWRlY2FyLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Tasks.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9UYXNrcy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Pages/Weather.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9QYWdlcy9XZWF0aGVyLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/Routes.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9Sb3V0ZXMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/TaskPopup.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9UYXNrUG9wdXAucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/binarygeek119/Projects/ChannelFlow/src/ChannelFlow.Core/Components/_Imports.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50cy9fSW1wb3J0cy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 

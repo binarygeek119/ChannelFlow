@@ -12,6 +12,7 @@ export interface ThemeEditorStateInner {
   guideDuration: number;
   programmingSelectorView: ProgramSelectorViewType;
   density?: Density;
+  showWelcome?: boolean;
 }
 
 export interface ThemeEditorState {
@@ -25,6 +26,7 @@ export const initialThemeEditorState: ThemeEditorState = {
     themePreference: 'system',
     programmingSelectorView: 'grid',
     density: 'comfortable',
+    showWelcome: true,
   },
 };
 

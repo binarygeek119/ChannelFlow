@@ -1,4 +1,3 @@
-import { NumericFormControllerText } from '@/components/util/TypedController.tsx';
 import {
   getApiSettingsMediaSourceOptions,
   putApiSettingsMediaSourceMutation,
@@ -99,15 +98,11 @@ export const ScannerSettingsPage = () => {
         onSubmit={settingsForm.handleSubmit(onSubmit, onError)}
       >
         <Stack gap={2}>
-          <NumericFormControllerText
-            control={settingsForm.control}
-            name="rescanIntervalHours"
-            prettyFieldName={t`Rescan Interval (hours)`}
-            TextFieldProps={{
-              label: t`Rescan Interval (hours)`,
-              helperText: t`How frequently libraries should be scanned (starting from midnight).`,
-            }}
-          />
+          <Typography variant="body2" color="text.secondary">
+            <Trans>
+              Configure scan schedules in the Libraries tab above.
+            </Trans>
+          </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button
               type="submit"

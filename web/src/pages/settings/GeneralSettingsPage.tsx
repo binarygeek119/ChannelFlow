@@ -22,7 +22,6 @@ import {
 } from '@/store/settings/actions.ts';
 import { setDensity } from '@/store/themeEditor/actions.ts';
 import { useLingui } from '@lingui/react/macro';
-import type { SystemSettings } from '@tunarr/types';
 import type { GetApiSystemSettingsResponse } from '@/generated/types.gen.ts';
 import { trim, trimEnd } from 'lodash-es';
 import { useSnackbar } from 'notistack';

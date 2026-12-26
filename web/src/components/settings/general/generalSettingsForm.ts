@@ -2,7 +2,7 @@ import type { FormSectionDef } from '@/components/ui/patterns/Form';
 import { isValidUrl } from '@/helpers/util.ts';
 import { useAppForm } from '@/hooks/form.ts';
 import { t } from '@lingui/core/macro';
-import type { LogLevel, SystemSettings } from '@tunarr/types';
+import type { LogLevel } from '@tunarr/types';
 import { defaultLogRollConfig } from '@tunarr/types';
 import type { UpdateSystemSettingsRequest } from '@tunarr/types/api';
 import type {

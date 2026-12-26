@@ -1,4 +1,4 @@
-import type { SystemSettings } from '@tunarr/types';
+import type { GetApiSystemSettingsResponse } from '@/generated/types.gen.ts';
 import {
   DefaultAiSettings,
   DefaultAppAuthSettings,
@@ -20,7 +20,7 @@ import {
 
 const FIFTY_MB = 50 * 1024 * 1024;
 
-const settings = (overrides: Partial<SystemSettings> = {}): SystemSettings => ({
+const settings = (overrides: Partial<GetApiSystemSettingsResponse> = {}): GetApiSystemSettingsResponse => ({
   server: { port: 8000, searchSettings: { snapshotIntervalHours: 4 }, localUrl: '', publicUrl: '' },
   quickPin: DefaultQuickPinSettings,
   weather: DefaultWeatherSettings,
@@ -67,6 +67,8 @@ const settings = (overrides: Partial<SystemSettings> = {}): SystemSettings => ({
       },
     ],
   },
+  dataDirectory: '/data',
+  searchServerAddress: 'http://localhost:7700',
   ...overrides,
 });
 

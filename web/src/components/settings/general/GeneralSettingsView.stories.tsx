@@ -5,7 +5,7 @@ import { storyNav } from '@/components/ui/patterns/AppShell/storyFixtures.tsx';
 import type { TimeFormat } from '@/store/settings/store.ts';
 import { Box, useColorScheme } from '@mui/material';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { SystemSettings } from '@tunarr/types';
+import type { GetApiSystemSettingsResponse } from '@/generated/types.gen.ts';
 import {
   DefaultAiSettings,
   DefaultAppAuthSettings,
@@ -31,7 +31,7 @@ import {
   GeneralSettingsView,
 } from './GeneralSettingsView.tsx';
 
-const settings: SystemSettings = {
+const settings: GetApiSystemSettingsResponse = {
   server: { port: 8000, searchSettings: { snapshotIntervalHours: 4 }, localUrl: '', publicUrl: '' },
   quickPin: DefaultQuickPinSettings,
   weather: DefaultWeatherSettings,
@@ -77,6 +77,8 @@ const settings: SystemSettings = {
       },
     ],
   },
+  dataDirectory: '/config/tunarr',
+  searchServerAddress: 'http://localhost:7700',
 };
 
 type StoryProps = {

@@ -73,9 +73,6 @@ const sections: CreditSection[] = [
         <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> — look, fonts, backgrounds, and maps (MIT)
       </>,
       <>
-        <CreditLink href="https://github.com/netbymatt">netbymatt</CreditLink> — 3000-style assets (MIT)
-      </>,
-      <>
         <CreditLink href="https://github.com/vbguyny/ws4kp">Original WeatherStar 4000+</CreditLink> by Mike Battaglia
       </>,
       <>

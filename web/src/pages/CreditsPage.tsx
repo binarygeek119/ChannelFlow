@@ -81,6 +81,9 @@ const sections: CreditSection[] = [
       <>
         <CreditLink href="https://www.weather.gov/documentation/services-web-api">NOAA / National Weather Service</CreditLink> — forecasts, observations, and alerts
       </>,
+      <>
+        <CreditLink href="https://open-meteo.com/">Open-Meteo</CreditLink> — world weather data
+      </>,
     ],
   },
   {
